@@ -7,6 +7,7 @@
 - **Motion that shows what changed:** numbers count to their new value, charts draw themselves in, and the page marker follows your finger.
 - **More data from the ring.** The app now asks the ring for what it saved by itself: steps for the last week, heart rate through the day, stress, HRV, blood oxygen and sleep, and it listens for the ring's own battery and step updates. It reads again every 10 minutes while connected. These requests are untested on the R04 until the first run on a real ring; one the ring doesn't know is only noted in the log.
 - **The safety gate is wider, and still closed to everything else.** The ring could be sent four requests before. It can now also be sent the requests above, which only ask for readings. Settings, the clock, resets and firmware updates are still refused, and the tests try them.
+- **Three more band readings:** fatigue and the daily vitality index, both matched against FitPro on 23 Dec, and mood, which fits but is still marked unconfirmed.
 - **More data from the band without FitPro.** The band's live readings are saved once a minute, so history builds while the app is connected.
 - History keeps the ring's and the band's sleep and daily ranges apart. Readings saved by 1.4.0 are kept.
 

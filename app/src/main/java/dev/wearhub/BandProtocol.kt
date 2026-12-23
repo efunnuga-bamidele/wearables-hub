@@ -11,6 +11,9 @@ enum class Measure(val label: String, val unit: String, val checked: Boolean, va
     STRESS("Stress", "", false, 1..100),
     HRV("HRV", "ms", false, 1..250),
     BREATHING("Breathing", "/min", false, 4..60),
+    MOOD("Mood", "", false, 1..100),
+    FATIGUE("Fatigue", "", true, 1..100),
+    VITALITY("Vitality index", "", true, 1..200),
 }
 
 data class Sample(val measure: Measure, val time: LocalDateTime, val value: Int, val live: Boolean)
@@ -63,12 +66,16 @@ class BandParser {
             0xB2 -> samples(listOf(Measure.OXYGEN to 0), d, at = 1, live = true)
             0xBC -> samples(listOf(Measure.STRESS to 0), d, at = 1, live = true)
             0xBE -> samples(listOf(Measure.BREATHING to 0, Measure.HRV to 1), d, at = 2, live = true)
+            0xBF -> samples(listOf(Measure.MOOD to 0), d, at = 1, live = true)
             else -> null
         }
         key == 0xA4 -> history(d, 7, Measure.HEART)
         key == 0xAF -> history(d, 7, Measure.OXYGEN)
         key == 0xBD -> history(d, 7, Measure.STRESS)
         key == 0xC5 -> history(d, 8, Measure.HRV, Measure.BREATHING)
+        key == 0xC6 -> history(d, 7, Measure.FATIGUE)
+        key == 0xC9 -> history(d, 7, Measure.MOOD)
+        key == 0xC8 -> daily(d, Measure.VITALITY)
         key == 0xAC && d.size == 12 -> activity(d)
         key == 0xA2 -> sleep(d)
         else -> null
@@ -85,6 +92,15 @@ class BandParser {
         return found((d.indices step size).flatMap { i ->
             val time = time(d, i) ?: return@flatMap emptyList()
             measures.mapIndexedNotNull { n, m -> sample(m, time, d[i + 6 + n].u, false) }
+        })
+    }
+
+    /** One score for each whole day, kept at the start of that day. */
+    private fun daily(d: ByteArray, measure: Measure): BandReading? {
+        if (d.size % 4 != 0) return null
+        return found((d.indices step 4).mapNotNull { i ->
+            val day = runCatching { LocalDateTime.of(2000 + d[i].u, d[i + 1].u, d[i + 2].u, 0, 0) }.getOrNull()
+            day?.let { sample(measure, it, d[i + 3].u, false) }
         })
     }
 

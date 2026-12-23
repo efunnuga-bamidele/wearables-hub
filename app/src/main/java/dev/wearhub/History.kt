@@ -28,7 +28,7 @@ sealed interface Topic {
 
     companion object {
         val all: List<Topic> = listOf(Of(Measure.HEART), Steps, Sleep, Of(Measure.OXYGEN),
-            Of(Measure.STRESS), Of(Measure.HRV), Of(Measure.BREATHING))
+            Of(Measure.STRESS), Of(Measure.HRV), Of(Measure.BREATHING), Of(Measure.MOOD), Of(Measure.FATIGUE), Of(Measure.VITALITY))
     }
 }
 

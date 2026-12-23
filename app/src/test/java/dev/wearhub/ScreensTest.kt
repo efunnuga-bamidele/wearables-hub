@@ -5,6 +5,7 @@ import android.graphics.Canvas
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -40,7 +41,8 @@ class ScreensTest {
             hub.history.addSamples(Source.BAND, wave(Measure.HEART, day, 10, 72, 14, back.toDouble()).filterNot { it.time.hour == 9 })
             hub.history.addSamples(Source.RING, wave(Measure.HEART, day, 5, 70, 12, back + 0.4))
             hub.history.addSamples(Source.BAND, wave(Measure.OXYGEN, day, 60, 96, 2, 1.0) + wave(Measure.STRESS, day, 30, 38, 14, 2.0) +
-                wave(Measure.BREATHING, day, 60, 14, 3, 0.5))
+                wave(Measure.BREATHING, day, 60, 14, 3, 0.5) + wave(Measure.MOOD, day, 10, 70, 14, 4.0) + wave(Measure.FATIGUE, day, 30, 40, 22, 5.0) +
+                listOf(Sample(Measure.VITALITY, day.atStartOfDay(), 80 + (back % 3).toInt() * 5, false)))
             hub.history.addSamples(Source.RING, wave(Measure.HRV, day, 30, 58, 18, 3.0))
             hub.history.addSteps(Source.BAND, day, (4000 + 2500 * sin(back.toDouble())).toInt(), 3000)
             hub.history.addSteps(Source.RING, day, (3800 + 2400 * sin(back.toDouble())).toInt(), 2900)
@@ -56,6 +58,7 @@ class ScreensTest {
         rule.onNodeWithText("Month").performClick(); shot("history-month-steps")
         rule.onNodeWithText("Sleep").performClick(); shot("history-month-sleep")
         rule.onNodeWithText("HRV").performClick(); shot("history-month-hrv")
+        rule.onNodeWithText("Vitality index").performScrollTo().performClick(); shot("history-month-vitality")
     }
 
     private fun shot(name: String) {

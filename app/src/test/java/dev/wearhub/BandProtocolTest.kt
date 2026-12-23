@@ -29,6 +29,18 @@ class BandProtocolTest {
         assertEquals(64, s[1].value)
     }
 
+    @Test fun readsFatigueMoodAndVitality() {
+        val at = LocalDateTime.of(2026, 1, 2, 3, 4, 5)
+        assertEquals(listOf(Sample(Measure.FATIGUE, at, 15, false)), samples(BandParser().add(packet(0x31, 1, 0xC6, bytes(26, 1, 2, 3, 4, 5, 15)))))
+        // Mood is 0 while moving, which means no reading
+        val mood = samples(BandParser().add(packet(0x31, 1, 0xC9, bytes(26, 1, 2, 3, 4, 5, 0, 26, 1, 2, 3, 14, 5, 61))))
+        assertEquals(listOf(Sample(Measure.MOOD, at.plusMinutes(10), 61, false)), mood)
+        assertEquals(listOf(Sample(Measure.MOOD, at, 84, true)), samples(BandParser().add(packet(0x21, 768, 0xBF, bytes(84, 26, 1, 2, 3, 4, 5)))))
+        val days = samples(BandParser().add(packet(0x31, 1, 0xC8, bytes(26, 1, 1, 70, 26, 1, 2, 90))))
+        assertEquals(listOf(Sample(Measure.VITALITY, LocalDateTime.of(2026, 1, 1, 0, 0), 70, false), Sample(Measure.VITALITY, LocalDateTime.of(2026, 1, 2, 0, 0), 90, false)), days)
+        assertNull(BandParser().add(packet(0x31, 1, 0xC8, bytes(26, 1, 1))))
+    }
+
     @Test fun joinsPartsEvenWhenARecordIsCutInHalf() {
         val all = bytes(26, 1, 2, 3, 4, 5, 97, 26, 1, 2, 3, 14, 5, 98)
         val p = BandParser()

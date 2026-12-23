@@ -28,12 +28,16 @@ Numbers are big-endian. Join the data of all parts with the same sequence number
 | `A2` | date sleep began, then stage, h, m. Stage 1 and 2 are probably light and deep, 0 is awake; `FE` ends the list | Good; which is light and which is deep needs checking |
 | `C5` | date, h, m, s, HRV, breathing rate | Good |
 | `BD` | date, h, m, s, stress | Good |
-| `C6` | date, h, m, s, a score that falls through the night and day | Unknown |
-| `C9` | date, h, m, s, a score that is 0 while moving | Unknown |
-| `C7`, `C8` | date, one score per day | Unknown |
+| `C6` | date, h, m, s, fatigue | High: 15 at 08:35 matched FitPro on 23 Dec 2026 |
+| `C9` | date, h, m, s, mood; 0 while moving. Recorded at the same moments as `C5` | Probable: the range and timing fit FitPro's Mood, no exact match yet |
+| `C8` | date, vitality index (PAI): one score per finished day | High: 90 matched FitPro on 23 Dec 2026 |
+| `C7` | date, one score per day | Unknown |
 | `AB` | Live heart rate, `00`, date, h, m, s | High |
 | `B2` | Live blood oxygen, date, h, m, s | High |
 | `BE` | Live breathing rate, HRV, date, h, m, s | Good |
 | `BC` | Live stress, date, h, m, s | Good |
+| `BF` | Live mood, date, h, m, s | Probable, as `C9` |
 
 "Good" means the values and pattern fit, and still need comparing with the FitPro screens.
+
+The band keeps time in the phone's time zone as FitPro last set it, so readings taken before a journey keep their old local time.

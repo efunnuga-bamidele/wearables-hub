@@ -198,7 +198,7 @@ fun TodayScreen(vm: Hub, onOpenDevices: () -> Unit) {
                     ?: "No sleep recorded",
             )
         }
-        listOf(Measure.OXYGEN, Measure.STRESS, Measure.HRV, Measure.BREATHING).chunked(2).forEach { pair ->
+        listOf(Measure.OXYGEN, Measure.STRESS, Measure.HRV, Measure.BREATHING, Measure.MOOD, Measure.FATIGUE).chunked(2).forEach { pair ->
             Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 pair.forEach { m ->
                     val latest = fresh(m)
