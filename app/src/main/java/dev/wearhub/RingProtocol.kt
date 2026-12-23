@@ -94,18 +94,21 @@ object RingProtocol {
 }
 
 /** [day] is null when the ring has nothing for the day it was asked about. */
-data class StepTotals(val steps: Int, val metres: Int, val day: LocalDate? = null)
+data class StepTotals(val steps: Int, val metres: Int, val day: LocalDate? = null, val kcal: Int = 0)
 
 /** Adds up the several packets the ring sends for one day. Returns the totals on the last one. */
 class StepsParser {
     private var started = false
     private var steps = 0
     private var metres = 0
+    private var calories = 0
+    private var timesTen = false
 
     fun reset() {
         started = false
         steps = 0
         metres = 0
+        calories = 0
     }
 
     fun add(p: ByteArray): StepTotals? {
@@ -114,14 +117,16 @@ class StepsParser {
         if (p[1].u == 0xF0) { // header
             reset()
             started = true
+            timesTen = p[3].u == 1 // newer rings count calories in tens
             return null
         }
         started = true
         steps += p[9].u or (p[10].u shl 8)
         metres += p[11].u or (p[12].u shl 8)
+        calories += (p[7].u or (p[8].u shl 8)) * if (timesTen) 10 else 1
         if (p[5].u != p[6].u - 1) return null
         // The date is written so that 0x26 means 26
         val day = runCatching { LocalDate.of(2000 + "%02X".format(p[1].u).toInt(), "%02X".format(p[2].u).toInt(), "%02X".format(p[3].u).toInt()) }
-        return StepTotals(steps, metres, day.getOrNull()).also { reset() }
+        return StepTotals(steps, metres, day.getOrNull(), Math.round(calories / 1000f)).also { reset() }
     }
 }

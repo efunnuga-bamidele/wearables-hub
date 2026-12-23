@@ -17,7 +17,10 @@ import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -95,17 +98,19 @@ fun HistoryCard(hub: Hub, today: LocalDate = LocalDate.now()) {
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Segmented(Span.entries, span, { it.label }) { span = it }
         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Topic.all.forEach { t -> Choice(t.label, t == topic, rest = Ink.Deck) { topic = t } }
+            Topic.all.forEach { t -> Choice(t.label, t == topic, rest = Ink.Deck, icon = t.icon) { topic = t } }
         }
         Panel {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                TextButton({ last = last.minusDays(span.days.toLong()) }) { Text("Earlier") }
+                IconButton({ last = last.minusDays(span.days.toLong()) }) { Icon(painterResource(R.drawable.ic_chevron_left), "Earlier", tint = Ink.Signal) }
                 Text(
                     if (span == Span.DAY) last.format(DAY) else "${span.firstDay(last).format(DAY)} to ${last.format(DAY)}",
                     Modifier.weight(1f), textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                     style = MaterialTheme.typography.titleMedium,
                 )
-                TextButton({ last = minOf(today, last.plusDays(span.days.toLong())) }, enabled = last < today) { Text("Later") }
+                IconButton({ last = minOf(today, last.plusDays(span.days.toLong())) }, enabled = last < today) {
+                    Icon(painterResource(R.drawable.ic_chevron_right), "Later", tint = if (last < today) Ink.Signal else Ink.Rail)
+                }
             }
             // The old chart fades into the new one, then the new one draws itself in
             Crossfade(data, animationSpec = tween(200), label = "chart") { d ->
@@ -119,7 +124,10 @@ fun HistoryCard(hub: Hub, today: LocalDate = LocalDate.now()) {
             Text("Your saved readings", style = MaterialTheme.typography.titleMedium)
             Small("${grouped(hub.historyCount)} readings are saved privately on this phone. Uninstalling the app deletes them, so export first.")
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton({ export.launch("wearables-$today.csv") }, enabled = hub.historyCount > 0) { Text("Export CSV") }
+                OutlinedButton({ export.launch("wearables-$today.csv") }, enabled = hub.historyCount > 0) {
+                    Glyph(R.drawable.ic_download, if (hub.historyCount > 0) Ink.Signal else Ink.Mist, Modifier.padding(end = 8.dp), 18.dp)
+                    Text("Export CSV")
+                }
                 TextButton({ asking = true }, enabled = hub.historyCount > 0) { Text("Delete history") }
             }
             hub.historyMessage?.let { Small(it) }

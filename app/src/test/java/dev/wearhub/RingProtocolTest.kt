@@ -88,6 +88,13 @@ class RingProtocolTest {
         )
     }
 
+    @Test fun addsUpCaloriesCountedInTens() {
+        val p = StepsParser()
+        p.add(packet(0x43, 0xF0, 1, 1))
+        // 30,000 units of ten calories is 300 kcal
+        assertEquals(StepTotals(100, 70, LocalDate.of(2026, 12, 23), 300), p.add(packet(0x43, 0x26, 0x12, 0x23, 36, 0, 1, 0x30, 0x75, 100, 0, 70, 0)))
+    }
+
     @Test fun noStepsTodayIsZero() =
         assertEquals(StepTotals(0, 0), StepsParser().add(packet(0x43, 0xFF)))
 }

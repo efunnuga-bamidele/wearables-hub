@@ -64,6 +64,14 @@ class Hub(private val app: Application) {
 
     val log = mutableStateListOf<String>()
 
+    private val settings = app.getSharedPreferences("settings", android.content.Context.MODE_PRIVATE)
+    var stepGoal by mutableStateOf(settings.getInt("step_goal", 7_000)); private set
+
+    fun changeStepGoal(by: Int) {
+        stepGoal = (stepGoal + by).coerceIn(1_000, 40_000)
+        settings.edit().putInt("step_goal", stepGoal).apply()
+    }
+
     private val places = app.getSharedPreferences("devices", android.content.Context.MODE_PRIVATE)
     private var ring: BleLink? = null
     private var band: BleLink? = null
@@ -254,7 +262,7 @@ class Hub(private val app: Application) {
                     when (r) {
                         is BandReading.Samples -> save { it.addSamples(Source.RING, r.items) }
                         is BandReading.Sleep -> save { it.addSleep(Source.RING, r) }
-                        is BandReading.Activity, is BandReading.Battery -> Unit
+                        is BandReading.Activity, is BandReading.Battery, is BandReading.Nights -> Unit
                     }
                 }
                 return
@@ -376,10 +384,12 @@ class Hub(private val app: Application) {
                         val day = LocalDate.now()
                         save { it.addSteps(Source.BAND, day, r.steps, Math.round(r.km * 1000)) }
                     }
-                    is BandReading.Sleep -> {
-                        if (r.end >= (bandSleep?.end ?: r.end)) bandSleep = r
-                        save { it.addSleep(Source.BAND, r) }
+                    is BandReading.Nights -> {
+                        r.items.forEach { n -> if (n.end >= (bandSleep?.end ?: n.end)) bandSleep = n }
+                        // A night saved by an older version as one stretch with its nap is replaced
+                        save { store -> r.items.forEach { store.addSleep(Source.BAND, it) } }
                     }
+                    is BandReading.Sleep -> Unit
                     null -> Unit
                 }
             }

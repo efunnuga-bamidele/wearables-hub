@@ -11,6 +11,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -61,7 +62,9 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-private val PAGES = listOf("Today", "History", "Devices")
+private val PAGES = listOf(
+    "Today" to R.drawable.ic_layout_dashboard, "History" to R.drawable.ic_chart_column, "Devices" to R.drawable.ic_watch,
+)
 
 @Composable
 private fun HubScreen(vm: Hub) {
@@ -103,7 +106,7 @@ private fun HubScreen(vm: Hub) {
 @Composable
 private fun PageBar(position: Float, onPick: (Int) -> Unit) {
     BoxWithConstraints(
-        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp).clip(CircleShape).background(Ink.Deck).padding(4.dp),
+        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp).panel(CircleShape).padding(4.dp),
     ) {
         val each = maxWidth / PAGES.size
         Box(
@@ -111,13 +114,19 @@ private fun PageBar(position: Float, onPick: (Int) -> Unit) {
                 .width(each).height(48.dp).clip(CircleShape).background(Ink.Signal),
         )
         Row(Modifier.selectableGroup()) {
-            PAGES.forEachIndexed { i, label ->
+            PAGES.forEachIndexed { i, (label, icon) ->
                 val near = (1f - abs(position - i)).coerceIn(0f, 1f)
                 Box(
                     Modifier.width(each).height(48.dp).clip(CircleShape)
                         .selectable(near > 0.5f, role = Role.Tab) { onPick(i) },
                     contentAlignment = Alignment.Center,
-                ) { Text(label, style = MaterialTheme.typography.labelLarge, color = lerp(Ink.Mist, Ink.OnSignal, near)) }
+                ) {
+                    val ink = lerp(Ink.Mist, Ink.OnSignal, near)
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Glyph(icon, ink, size = 18.dp)
+                        Text(label, style = MaterialTheme.typography.labelLarge, color = ink)
+                    }
+                }
             }
         }
     }

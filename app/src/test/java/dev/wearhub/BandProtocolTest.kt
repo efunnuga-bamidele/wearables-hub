@@ -88,10 +88,18 @@ class BandProtocolTest {
 
     @Test fun sleepCrossesMidnightAndLeavesOutTimeAwake() {
         val r = BandParser().add(packet(0x31, 1, 0xA2, bytes(26, 1, 2, 1, 23, 0, 2, 23, 30, 0, 1, 0, 1, 1, 20, 0, 6, 0, 0xFE, 0, 5)))
-        r as BandReading.Sleep
-        assertEquals(LocalDateTime.of(2026, 1, 2, 23, 0), r.start)
-        assertEquals(LocalDateTime.of(2026, 1, 3, 6, 0), r.end)
-        assertEquals(Duration.ofMinutes(400), r.asleep)
+        assertEquals(BandReading.Nights(listOf(
+            BandReading.Sleep(LocalDateTime.of(2026, 1, 2, 23, 0), LocalDateTime.of(2026, 1, 3, 6, 0), Duration.ofMinutes(400)),
+        )), r)
+    }
+
+    @Test fun aNapAfterALongTimeAwakeIsItsOwnSleep() {
+        // Asleep 22:30 to 05:00, awake until 09:56, then a nap until 10:28
+        val r = BandParser().add(packet(0x31, 1, 0xA2, bytes(26, 1, 2, 1, 22, 30, 2, 23, 0, 0, 5, 0, 1, 9, 56, 0, 10, 28, 0xFE, 0, 5)))
+        assertEquals(BandReading.Nights(listOf(
+            BandReading.Sleep(LocalDateTime.of(2026, 1, 2, 22, 30), LocalDateTime.of(2026, 1, 3, 5, 0), Duration.ofMinutes(390)),
+            BandReading.Sleep(LocalDateTime.of(2026, 1, 3, 9, 56), LocalDateTime.of(2026, 1, 3, 10, 28), Duration.ofMinutes(32)),
+        )), r)
     }
 
     @Test fun ignoresDamagedEmptyAndImpossibleMessages() {

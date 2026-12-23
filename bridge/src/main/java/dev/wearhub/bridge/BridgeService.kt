@@ -20,11 +20,26 @@ import androidx.core.app.ServiceCompat
 class BridgeService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
+    /** Stops the phone dozing in the middle of a session. Released when the session ends, or after its time limit. */
+    private var awake: android.os.PowerManager.WakeLock? = null
+
+    override fun onDestroy() {
+        awake?.takeIf { it.isHeld }?.release()
+        awake = null
+        super.onDestroy()
+    }
+
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         channels(this)
         val type = if (Build.VERSION.SDK_INT >= 29) ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC else 0
         ServiceCompat.startForeground(this, ONGOING, ongoing(), type)
-        if ((application as BridgeApp).bridge.state == BridgeState.OFF) stopSelf()
+        if ((application as BridgeApp).bridge.state == BridgeState.OFF) {
+            stopSelf()
+        } else if (awake == null) {
+            awake = getSystemService(android.os.PowerManager::class.java)
+                ?.newWakeLock(android.os.PowerManager.PARTIAL_WAKE_LOCK, "claudebridge:session")
+                ?.apply { acquire(Rules.SESSION_MS + 60_000) }
+        }
         return START_NOT_STICKY
     }
 

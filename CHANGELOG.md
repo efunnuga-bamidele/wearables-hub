@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.7.0
+
+- **A richer look in both apps.** Icons throughout (Lucide, ISC licence), panels lit from above with a fine edge, and a colour for each kind of reading. Blue and amber still mean band and ring in the charts.
+- **Today:** goal rings for steps and sleep, a glow on the heart rate dial with lowest, average and highest beneath it, and tiles that show the day so far and where the latest reading sits between the day's lowest and highest.
+- **A daily step goal,** set on the Devices page (7,000 to begin with).
+- **Calories from the ring,** shown with its steps.
+- **Fix: the steps tile mixed devices.** Distance and calories now come from the same device as the step count.
+- **Fix: a night and a later nap were joined into one long sleep.** The band's sleep is now split where you were awake for an hour or more.
+- **Claude Bridge** has the same look, and keeps the phone listening during a session so it answers when it is in the background.
+
 ## 1.6.0
 
 - **Claude Bridge can show Claude the screen and let it tap and type, if you switch that on.** It is off until you turn on "Claude Bridge screen access" in the phone's Accessibility settings and choose the apps Claude may use.

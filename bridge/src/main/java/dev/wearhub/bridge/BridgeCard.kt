@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -40,9 +39,16 @@ fun BridgeCard(bridge: Bridge) {
     // The session starts either way; without notifications, approvals are answered in the app
     val askNotifications = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { bridge.start() }
 
-    Card(Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text("Session", style = MaterialTheme.typography.titleLarge)
+    val live = bridge.state == BridgeState.CONNECTED
+    Panel(
+        R.drawable.ic_link, if (live) Ink.Good else if (bridge.state == BridgeState.OFF) Ink.Mist else Ink.Signal, "Session",
+        when (bridge.state) {
+            BridgeState.OFF -> "Off"
+            BridgeState.STARTING -> "Starting…"
+            BridgeState.WAITING -> "Waiting for Claude"
+            BridgeState.CONNECTED -> "Connected"
+        },
+    ) {
             Text(
                 when (bridge.state) {
                     BridgeState.OFF -> "Off. Nothing can reach this app until you start one."
@@ -76,20 +82,33 @@ fun BridgeCard(bridge: Bridge) {
                         Button(onClick = {
                             if (Build.VERSION.SDK_INT >= 33) askNotifications.launch(android.Manifest.permission.POST_NOTIFICATIONS)
                             else bridge.start()
-                        }) { Text("Start session") }
+                        }) {
+                            Glyph(R.drawable.ic_play, Ink.OnSignal, Modifier.padding(end = 8.dp))
+                            Text("Start session")
+                        }
                     } else {
-                        bridge.code?.let { code -> Button(onClick = { copy(context, code) }) { Text("Copy code") } }
-                        OutlinedButton(onClick = { bridge.stop("You stopped the session") }) { Text("Stop") }
+                        bridge.code?.let { code -> Button(onClick = { copy(context, code) }) {
+                            Glyph(R.drawable.ic_copy, Ink.OnSignal, Modifier.padding(end = 8.dp))
+                            Text("Copy code")
+                        } }
+                        OutlinedButton(onClick = { bridge.stop("You stopped the session") }) {
+                            Glyph(R.drawable.ic_square, Ink.Signal, Modifier.padding(end = 8.dp))
+                            Text("Stop")
+                        }
                     }
                 }
                 OutlinedButton(onClick = { pickFolder.launch(null) }) {
+                    Glyph(R.drawable.ic_folder, Ink.Signal, Modifier.padding(end = 8.dp))
                     Text(bridge.folderName?.let { "Shared folder: $it" } ?: "Choose a shared folder (optional)")
                 }
             }
             bridge.activity.takeLast(6).asReversed().forEach {
-                Text(it, fontFamily = FontFamily.Monospace, fontSize = 11.sp, lineHeight = 15.sp)
+                Text(it, fontFamily = FontFamily.Monospace, fontSize = 11.sp, lineHeight = 15.sp, color = Ink.Mist)
             }
-        }
+            Text(
+                "If the phone stops answering during a session, set Claude Bridge to \"No restrictions\" under Settings, Apps, Claude Bridge, Battery saver.",
+                style = MaterialTheme.typography.bodySmall, color = Ink.Mist,
+            )
     }
 }
 

@@ -26,6 +26,13 @@ sealed interface Topic {
     data object Steps : Topic { override val label = "Steps" }
     data object Sleep : Topic { override val label = "Sleep" }
 
+    val icon: Int
+        get() = when (this) {
+            is Of -> measure.icon
+            Steps -> R.drawable.ic_footprints
+            Sleep -> R.drawable.ic_moon
+        }
+
     companion object {
         val all: List<Topic> = listOf(Of(Measure.HEART), Steps, Sleep, Of(Measure.OXYGEN),
             Of(Measure.STRESS), Of(Measure.HRV), Of(Measure.BREATHING), Of(Measure.MOOD), Of(Measure.FATIGUE), Of(Measure.VITALITY))

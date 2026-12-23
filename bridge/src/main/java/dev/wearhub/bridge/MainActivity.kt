@@ -28,21 +28,13 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge(statusBarStyle = bars, navigationBarStyle = bars)
         val bridge = (application as BridgeApp).bridge
         setContent {
-            MaterialTheme(
-                colorScheme = darkColorScheme(
-                    primary = Color(0xFF5FE0C8),
-                    onPrimary = Color(0xFF00382F),
-                    background = Color(0xFF0E1416),
-                    surface = Color(0xFF0E1416),
-                    surfaceContainerHighest = Color(0xFF1A2326),
-                ),
-            ) {
+            BridgeTheme {
                 Surface(Modifier.fillMaxSize()) {
                     Column(
                         Modifier.fillMaxSize().safeDrawingPadding().verticalScroll(rememberScrollState()).padding(16.dp),
                         verticalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
-                        Text("Claude Bridge", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.SemiBold)
+                        Text("Claude Bridge", style = MaterialTheme.typography.headlineMedium)
                         BridgeCard(bridge)
                         ScreenCard(bridge)
                         Text(

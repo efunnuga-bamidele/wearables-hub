@@ -26,6 +26,9 @@ sealed interface BandReading {
 
     /** [asleep] leaves out the time spent awake between [start] and [end]. */
     data class Sleep(val start: LocalDateTime, val end: LocalDateTime, val asleep: Duration) : BandReading
+
+    /** Every sleep in one answer: usually one night, sometimes a nap as well. */
+    data class Nights(val items: List<Sleep>) : BandReading
 }
 
 /**
@@ -123,7 +126,10 @@ class BandParser {
         return if (sane) BandReading.Activity(steps, calories, km) else null
     }
 
-    /** A start date, then stage, hour and minute for each change. Stage 0 is awake, 0xFE ends the list. */
+    /**
+     * A start date, then stage, hour and minute for each change. Stage 0 is awake, 0xFE ends the list.
+     * A long time awake ends one sleep, so a night and a later nap come out as two.
+     */
     private fun sleep(d: ByteArray): BandReading? {
         if (d.size < 9) return null
         var day = runCatching { LocalDateTime.of(2000 + d[0].u, d[1].u, d[2].u, 0, 0) }.getOrNull() ?: return null
@@ -138,12 +144,21 @@ class BandParser {
             }
             changes += d[i].u to time
         }
-        if (changes.size < 2) return null
-        val asleep = changes.zipWithNext().filter { it.first.first != 0 }
-            .fold(Duration.ZERO) { sum, (a, b) -> sum + Duration.between(a.second, b.second) }
-        val start = changes.first().second
-        val end = changes.last().second
-        return if (Duration.between(start, end) > Duration.ofHours(24)) null else BandReading.Sleep(start, end, asleep)
+        if (changes.size < 2 || Duration.between(changes.first().second, changes.last().second) > Duration.ofHours(48)) return null
+        val sleeps = mutableListOf<BandReading.Sleep>()
+        var open: BandReading.Sleep? = null
+        changes.zipWithNext().forEach { (from, to) ->
+            val length = Duration.between(from.second, to.second)
+            val now = open
+            if (from.first != 0) {
+                open = now?.copy(end = to.second, asleep = now.asleep + length) ?: BandReading.Sleep(from.second, to.second, length)
+            } else if (now != null && length >= LONG_AWAKE) {
+                sleeps += now
+                open = null
+            }
+        }
+        open?.let { sleeps += it }
+        return if (sleeps.isEmpty()) null else BandReading.Nights(sleeps)
     }
 
     companion object {
@@ -152,6 +167,7 @@ class BandParser {
         private const val PUSH = 0x21
         private const val LAST_PART = 0x31
         private const val MAX_ANSWER = 64 * 1024
+        private val LONG_AWAKE: Duration = Duration.ofMinutes(60)
 
         private fun be16(p: ByteArray, i: Int) = (p[i].u shl 8) or p[i + 1].u
         private fun be32(p: ByteArray, i: Int) = (be16(p, i) shl 16) or be16(p, i + 2)

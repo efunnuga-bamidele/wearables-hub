@@ -13,7 +13,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Card
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -46,9 +45,11 @@ fun ScreenCard(bridge: Bridge) {
     var picking by remember { mutableStateOf(false) }
     val quiet = MaterialTheme.colorScheme.onSurfaceVariant
 
-    Card(Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text("Screen access", style = MaterialTheme.typography.titleLarge)
+    val ready = ScreenService.running && bridge.screenApps.isNotEmpty()
+    Panel(
+        R.drawable.ic_monitor_smartphone, if (ready) Ink.Good else Ink.Mist, "Screen access",
+        if (!ScreenService.running) "Off" else if (ready) "Ready for ${bridge.screenApps.size} apps" else "On, no apps chosen",
+    ) {
             Text(
                 if (!ScreenService.running) "Off. Claude can't see or use the screen."
                 else if (bridge.screenApps.isEmpty()) "Switched on, but no apps are allowed yet, so Claude still can't see anything."
@@ -56,9 +57,11 @@ fun ScreenCard(bridge: Bridge) {
                 style = MaterialTheme.typography.bodyMedium, color = quiet,
             )
             OutlinedButton({ context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }) {
+                Glyph(R.drawable.ic_settings_2, Ink.Signal, Modifier.padding(end = 8.dp))
                 Text(if (ScreenService.running) "Switch off in Accessibility settings" else "Switch on in Accessibility settings")
             }
             OutlinedButton({ picking = true }) {
+                Glyph(R.drawable.ic_list_checks, Ink.Signal, Modifier.padding(end = 8.dp))
                 Text(if (bridge.screenApps.isEmpty()) "Choose the apps Claude may use" else "Allowed apps: ${bridge.screenApps.size}")
             }
             Text(
@@ -67,7 +70,6 @@ fun ScreenCard(bridge: Bridge) {
                     "If Android says the setting is restricted, open Settings, Apps, Claude Bridge, the menu at the top, then Allow restricted settings.",
                 style = MaterialTheme.typography.bodySmall, color = quiet,
             )
-        }
     }
     if (picking) {
         val all = remember { choices(context) }

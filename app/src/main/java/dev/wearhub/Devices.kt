@@ -11,7 +11,11 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Button
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.ui.res.painterResource
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -54,7 +58,10 @@ fun DevicesScreen(vm: Hub, bluetoothDenied: Boolean, withBluetooth: (() -> Unit)
                     LinearProgressIndicator(Modifier.fillMaxWidth(), color = Ink.Ring, trackColor = Ink.Rail)
                     Small("Reading what the ring saved…")
                 } else if (vm.ringStatus == Status.ON) {
-                    OutlinedButton(vm::refreshRing, Modifier.heightIn(min = 48.dp)) { Text("Read the ring again") }
+                    OutlinedButton(vm::refreshRing, Modifier.heightIn(min = 48.dp)) {
+                        Glyph(R.drawable.ic_refresh_cw, Ink.Signal, Modifier.padding(end = 8.dp), 18.dp)
+                        Text("Read the ring again")
+                    }
                 }
                 Small("The app asks the ring for readings and can start a heart rate measurement. It can't change the ring's settings or software.")
             }
@@ -74,6 +81,20 @@ fun DevicesScreen(vm: Hub, bluetoothDenied: Boolean, withBluetooth: (() -> Unit)
         item {
             Panel {
                 Row(verticalAlignment = Alignment.CenterVertically) {
+                    Badge(R.drawable.ic_target, Tone.Steps, Modifier.padding(end = 12.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text("Daily step goal", style = MaterialTheme.typography.titleMedium)
+                        Small("${grouped(vm.stepGoal)} steps")
+                    }
+                    IconButton({ vm.changeStepGoal(-500) }) { Icon(painterResource(R.drawable.ic_minus), "Lower the goal by 500", tint = Ink.Signal) }
+                    IconButton({ vm.changeStepGoal(500) }) { Icon(painterResource(R.drawable.ic_plus), "Raise the goal by 500", tint = Ink.Signal) }
+                }
+            }
+        }
+        item {
+            Panel {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Badge(R.drawable.ic_scroll_text, Ink.Mist, Modifier.padding(end = 12.dp))
                     Column(Modifier.weight(1f)) {
                         Text("Log", style = MaterialTheme.typography.titleMedium)
                         Small("${grouped(vm.log.size)} lines of raw messages, for fault finding")
@@ -87,7 +108,10 @@ fun DevicesScreen(vm: Hub, bluetoothDenied: Boolean, withBluetooth: (() -> Unit)
                             context.startActivity(Intent.createChooser(send, "Share log"))
                         },
                         enabled = vm.log.isNotEmpty(),
-                    ) { Text("Share log") }
+                    ) {
+                        Glyph(R.drawable.ic_share_2, Ink.Signal, Modifier.padding(end = 8.dp), 18.dp)
+                        Text("Share log")
+                    }
                     TextButton(vm::clearLog, enabled = vm.log.isNotEmpty()) { Text("Clear log") }
                 }
             }
@@ -109,6 +133,7 @@ private fun DevicePanel(
     onConnect: () -> Unit, onDisconnect: () -> Unit, content: @Composable ColumnScope.() -> Unit,
 ) = Panel {
     Row(verticalAlignment = Alignment.CenterVertically) {
+        Badge(source.icon, Ink.of(source), Modifier.padding(end = 12.dp), size = 44.dp)
         Column(Modifier.weight(1f)) {
             Text(source.label, style = MaterialTheme.typography.titleLarge)
             Small(

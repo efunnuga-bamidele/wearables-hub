@@ -31,7 +31,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -45,6 +44,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
@@ -57,6 +57,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
@@ -128,12 +129,16 @@ fun TodayScreen(vm: Hub, onOpenDevices: () -> Unit) {
             Beat(s.value, source, s.time, source == Source.BAND && vm.bandStatus == Status.ON && Duration.between(s.time, LocalDateTime.now()).toMinutes() < 2)
         }
     }
+    val pulse = day.of(Measure.HEART, Source.BAND) + day.of(Measure.HEART, Source.RING)
 
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Text(today.format(LONG_DAY), style = MaterialTheme.typography.titleLarge)
+        Column {
+            Text("Today", style = MaterialTheme.typography.labelLarge, color = Ink.Mist)
+            Text(today.format(LONG_DAY), style = MaterialTheme.typography.titleLarge)
+        }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             DeviceChip(Source.RING, vm.ringStatus, vm.ringBattery?.percent, onOpenDevices)
             DeviceChip(Source.BAND, vm.bandStatus, vm.bandBattery, onOpenDevices)
@@ -148,8 +153,8 @@ fun TodayScreen(vm: Hub, onOpenDevices: () -> Unit) {
         Panel {
             DayDial(day, now, Modifier.widthIn(max = 340.dp).align(Alignment.CenterHorizontally)) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    val colour = beat?.let { Ink.of(it.source) } ?: Ink.Rail
-                    if (beat?.live == true) BeatingHeart(beat.bpm, colour) else Heart(colour, Modifier.size(22.dp))
+                    val colour = if (beat == null) Ink.Rail else Tone.Heart
+                    if (beat?.live == true) BeatingHeart(beat.bpm, colour) else Heart(colour, Modifier.size(24.dp))
                     Count(beat?.bpm, MaterialTheme.typography.displayLarge)
                     Text("bpm", style = MaterialTheme.typography.labelMedium, color = Ink.Mist)
                     Small(
@@ -166,91 +171,133 @@ fun TodayScreen(vm: Hub, onOpenDevices: () -> Unit) {
                 listOfNotNull(
                     ("Band" to Ink.Band).takeIf { day.of(Measure.HEART, Source.BAND).isNotEmpty() },
                     ("Ring" to Ink.Ring).takeIf { day.of(Measure.HEART, Source.RING).isNotEmpty() },
-                    ("Asleep" to Ink.Signal).takeIf { day.nights.isNotEmpty() },
+                    ("Asleep" to Tone.Sleep).takeIf { day.nights.isNotEmpty() },
                 ),
                 Modifier.align(Alignment.CenterHorizontally),
             )
+            if (pulse.isNotEmpty()) {
+                Row(Modifier.fillMaxWidth().clip(MaterialTheme.shapes.small).background(Color(0x14FFFFFF)).padding(vertical = 10.dp)) {
+                    Stat("Lowest", pulse.minOf { it.value }, Modifier.weight(1f))
+                    Stat("Average", Math.round(pulse.map { it.value }.average()).toInt(), Modifier.weight(1f))
+                    Stat("Highest", pulse.maxOf { it.value }, Modifier.weight(1f))
+                }
+            }
             if (vm.ringStatus == Status.ON) {
                 Button(
                     { if (vm.measuring) vm.stopHeartRate() else vm.startHeartRate() },
                     Modifier.align(Alignment.CenterHorizontally).heightIn(min = 48.dp),
-                ) { Text(if (vm.measuring) "Stop measuring" else "Measure heart rate with the ring") }
+                ) {
+                    Glyph(R.drawable.ic_heart_pulse, Ink.OnSignal, Modifier.padding(end = 8.dp))
+                    Text(if (vm.measuring) "Stop measuring" else "Measure heart rate with the ring")
+                }
             }
             vm.ringMessage?.takeIf { vm.ringStatus == Status.ON }?.let { Small(it, colour = Ink.Alert) }
         }
 
-        Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            val band = vm.bandActivity?.steps ?: day.steps.firstOrNull { it.source == Source.BAND }?.value
-            val ring = vm.steps?.steps ?: day.steps.firstOrNull { it.source == Source.RING }?.value
-            val km = vm.bandActivity?.km?.toDouble() ?: vm.steps?.let { it.metres / 1000.0 }
-            Tile(
-                "Steps", band ?: ring, "", Modifier.weight(1f).fillMaxHeight(),
-                caption = listOfNotNull(
-                    km?.let { "%.2f km".format(it) },
-                    vm.bandActivity?.calories?.takeIf { it > 0 }?.let { "${Math.round(it)} kcal" },
-                    ring?.takeIf { band != null }?.let { "ring ${grouped(it)}" },
-                ).joinToString(", ").ifEmpty { "No steps yet" },
-            )
-            Tile(
-                "Sleep", day.asleepMinutes, "", Modifier.weight(1f).fillMaxHeight(), format = ::hoursMinutes,
-                caption = day.nights.takeIf { it.isNotEmpty() }
-                    ?.let { n -> "${n.minOf { it.start }.format(HM)} to ${n.maxOf { it.end }.format(HM)}, ${day.sleepSource?.label?.lowercase()}" }
-                    ?: "No sleep recorded",
-            )
+        // Steps and sleep, each against its goal
+        Panel {
+            val bandSteps = vm.bandActivity?.steps ?: day.steps.firstOrNull { it.source == Source.BAND }?.value
+            val ringSteps = vm.steps?.steps ?: day.steps.firstOrNull { it.source == Source.RING }?.value
+            val fromBand = bandSteps != null
+            val steps = bandSteps ?: ringSteps
+            // Distance and calories come from the same device as the steps
+            val km = if (fromBand) vm.bandActivity?.km?.toDouble() else vm.steps?.let { it.metres / 1000.0 }
+            val kcal = if (fromBand) vm.bandActivity?.calories?.let { Math.round(it) } else vm.steps?.kcal
+            val night = day.nights.maxByOrNull { it.asleep }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Goal(
+                    "Steps", R.drawable.ic_footprints, Tone.Steps, steps, vm.stepGoal, ::grouped, "of ${grouped(vm.stepGoal)}",
+                    listOfNotNull(
+                        km?.let { "%.2f km".format(it) }, kcal?.takeIf { it > 0 }?.let { "$it kcal" },
+                    ).joinToString(", ").ifEmpty { if (steps == null) "No steps yet" else if (fromBand) "band" else "ring" },
+                    Modifier.weight(1f),
+                )
+                Goal(
+                    "Sleep", R.drawable.ic_moon, Tone.Sleep, day.asleepMinutes, SLEEP_GOAL, ::hoursMinutes, "of ${hoursMinutes(SLEEP_GOAL)}",
+                    night?.let { n ->
+                        "${n.start.format(HM)} to ${n.end.format(HM)}" + if (day.nights.size > 1) ", plus a nap" else ""
+                    } ?: "No sleep recorded",
+                    Modifier.weight(1f),
+                )
+            }
+            if (bandSteps != null && ringSteps != null) Small("Steps: band ${grouped(bandSteps)}, ring ${grouped(ringSteps)}.", Modifier.align(Alignment.CenterHorizontally))
         }
+
         listOf(Measure.OXYGEN, Measure.STRESS, Measure.HRV, Measure.BREATHING, Measure.MOOD, Measure.FATIGUE).chunked(2).forEach { pair ->
             Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                pair.forEach { m ->
-                    val latest = fresh(m)
-                    val shown = day.best(m)
-                    Tile(
-                        if (m.checked) m.label else "${m.label}*", latest?.second?.value, m.unit, Modifier.weight(1f).fillMaxHeight(),
-                        caption = latest?.let { (source, s) -> "${s.time.format(HM)}, ${source.label.lowercase()}" } ?: "No reading yet",
-                        spark = shown?.second.orEmpty(), colour = Ink.of(shown?.first ?: Source.BAND),
-                    )
-                }
+                pair.forEach { m -> Tile(m, fresh(m), day.best(m)?.second.orEmpty(), Modifier.weight(1f).fillMaxHeight()) }
             }
         }
         Small("* Not confirmed yet against FitPro. Not a medical device.")
     }
 }
 
+private const val SLEEP_GOAL = 8 * 60
+
+@Composable
+private fun Stat(label: String, value: Int, modifier: Modifier = Modifier) =
+    Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
+        Text("$value", style = MaterialTheme.typography.titleMedium)
+        Small(label)
+    }
+
+@Composable
+private fun Goal(
+    label: String, icon: Int, tone: Color, value: Int?, goal: Int, format: (Int) -> String, ofGoal: String, caption: String,
+    modifier: Modifier = Modifier,
+) = Column(modifier.semantics(mergeDescendants = true) {}, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    GoalRing((value ?: 0).toFloat() / goal, tone, Modifier.size(132.dp)) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Glyph(icon, tone, size = 22.dp)
+            Count(value, MaterialTheme.typography.headlineSmall.copy(fontSize = 26.sp), format = format)
+            Small(ofGoal)
+        }
+    }
+    Text(label, style = MaterialTheme.typography.titleSmall)
+    Small(caption)
+}
+
 @Composable
 private fun DeviceChip(source: Source, status: Status, battery: Int?, onClick: () -> Unit) {
-    val colour = Ink.of(source)
+    val on = status == Status.ON
+    val colour = if (on) Ink.of(source) else Ink.Mist
     val state = when (status) {
         Status.OFF -> "off"
         Status.CONNECTING -> "connecting…"
         Status.ON -> battery?.let { "$it%" } ?: "on"
     }
     Row(
-        Modifier.clip(CircleShape).background(Ink.Deck).clickable(role = Role.Button, onClick = onClick)
-            .heightIn(min = 40.dp).padding(horizontal = 14.dp),
+        Modifier.panel(CircleShape).clickable(role = Role.Button, onClick = onClick).heightIn(min = 44.dp).padding(start = 6.dp, end = 16.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        // Filled when connected, hollow when not, so the state doesn't rest on colour alone
-        Canvas(Modifier.size(10.dp)) {
-            if (status == Status.ON) drawCircle(colour) else drawCircle(colour, size.minDimension / 2 - 1.dp.toPx(), style = Stroke(2.dp.toPx()))
-        }
-        Text("${source.label} $state", style = MaterialTheme.typography.labelLarge, color = if (status == Status.ON) Ink.Paper else Ink.Mist)
+        Badge(source.icon, colour, size = 32.dp)
+        Text("${source.label} $state", style = MaterialTheme.typography.labelLarge, color = if (on) Ink.Paper else Ink.Mist)
     }
 }
 
+/** One kind of reading: the latest value, the day so far, and where the latest sits in the day's range. */
 @Composable
-private fun Tile(
-    label: String, value: Int?, unit: String, modifier: Modifier = Modifier, caption: String = "",
-    spark: List<Sample> = emptyList(), colour: Color = Ink.Band, format: (Int) -> String = ::grouped,
-) = Surface(modifier, shape = MaterialTheme.shapes.medium, color = Ink.Deck) {
-    Column(Modifier.padding(16.dp).semantics(mergeDescendants = true) {}, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Text(label, style = MaterialTheme.typography.labelMedium, color = Ink.Mist)
-        Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            Count(value, MaterialTheme.typography.headlineSmall, format = format)
-            if (unit.isNotEmpty() && value != null) Small(unit, Modifier.padding(bottom = 4.dp))
+private fun Tile(m: Measure, latest: Pair<Source, Sample>?, day: List<Sample>, modifier: Modifier = Modifier) =
+    Column(
+        modifier.panel(MaterialTheme.shapes.medium).padding(16.dp).semantics(mergeDescendants = true) {},
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Badge(m.icon, m.tone)
+            Text(if (m.checked) m.label else "${m.label}*", style = MaterialTheme.typography.titleSmall)
         }
-        if (spark.size > 1) Spark(spark, colour, Modifier.fillMaxWidth().height(32.dp)) else Spacer(Modifier.weight(1f))
-        Small(caption)
+        Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            Count(latest?.second?.value, MaterialTheme.typography.headlineSmall.copy(fontSize = 34.sp))
+            if (m.unit.isNotEmpty() && latest != null) Small(m.unit, Modifier.padding(bottom = 5.dp))
+        }
+        if (day.size > 1) {
+            Spark(day, m.tone, Modifier.fillMaxWidth().height(40.dp))
+            RangeBar(day.minOf { it.value }, day.maxOf { it.value }, latest?.second?.value ?: day.last().value, m.tone, Modifier.fillMaxWidth())
+        } else {
+            Spacer(Modifier.weight(1f))
+        }
+        Small(latest?.let { (source, s) -> "${s.time.format(HM)}, ${source.label.lowercase()}" } ?: "No reading yet")
     }
-}
 
 private fun heart(size: Size) = Path().apply {
     val (w, h) = size
@@ -272,7 +319,7 @@ private fun BeatingHeart(bpm: Int, colour: Color) {
         infiniteRepeatable(keyframes { durationMillis = period; 1f at 0; 1.22f at period * 15 / 100; 1f at period * 45 / 100 }, RepeatMode.Restart),
         label = "beat",
     )
-    Heart(colour, Modifier.size(22.dp).graphicsLayer { scaleX = scale; scaleY = scale })
+    Heart(colour, Modifier.size(24.dp).graphicsLayer { scaleX = scale; scaleY = scale })
 }
 
 /**
@@ -302,7 +349,7 @@ fun DayDial(day: DayData, now: LocalDateTime, modifier: Modifier = Modifier, cen
     Box(modifier.fillMaxWidth().aspectRatio(1f), contentAlignment = Alignment.Center) {
         Canvas(Modifier.fillMaxSize().semantics { contentDescription = description }) {
             val rim = size.minDimension / 2 - 24.dp.toPx()
-            val thick = 8.dp.toPx()
+            val thick = 10.dp.toPx()
             val outer = rim - thick / 2 - 14.dp.toPx()
             val inner = rim * 0.66f
             fun turn(time: LocalDateTime) =
@@ -313,11 +360,11 @@ fun DayDial(day: DayData, now: LocalDateTime, modifier: Modifier = Modifier, cen
             }
             fun radius(v: Int) = inner + (outer - inner) * (v - low).toFloat() / (high - low).coerceAtLeast(1)
 
-            drawCircle(Ink.Rail, rim, style = Stroke(thick))
+            drawCircle(Brush.sweepGradient(listOf(Color(0xFF2B3960), Color(0xFF3A4A7A), Color(0xFF2B3960)), center), rim, style = Stroke(thick))
             day.nights.forEach { n ->
                 val from = turn(n.start)
                 drawArc(
-                    Ink.Signal, from * 360f - 90f, (turn(n.end) - from) * 360f, false,
+                    Tone.Sleep, from * 360f - 90f, (turn(n.end) - from) * 360f, false,
                     Offset(center.x - rim, center.y - rim), Size(rim * 2, rim * 2), style = Stroke(thick, cap = StrokeCap.Round),
                 )
             }
@@ -336,7 +383,7 @@ fun DayDial(day: DayData, now: LocalDateTime, modifier: Modifier = Modifier, cen
                 val shown = points.filter { turn(it.time) <= drawn.value }
                 if (points.size < 8) { // a few spot readings, such as measurements you started yourself
                     shown.forEach { p ->
-                        drawCircle(Ink.Deck, 5.5.dp.toPx(), at(turn(p.time), radius(p.value)))
+                        drawCircle(Color(0xFF1A2542), 5.5.dp.toPx(), at(turn(p.time), radius(p.value)))
                         drawCircle(colour, 4.dp.toPx(), at(turn(p.time), radius(p.value)))
                     }
                     return
@@ -352,13 +399,16 @@ fun DayDial(day: DayData, now: LocalDateTime, modifier: Modifier = Modifier, cen
                         line.lineTo(spot.x, spot.y)
                     }
                 }
-                drawPath(line, colour, style = Stroke(2.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
+                // A soft wider stroke underneath gives the line a glow
+                drawPath(line, colour.copy(alpha = 0.22f), style = Stroke(7.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
+                drawPath(line, colour, style = Stroke(2.5.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
             }
             trace(band, Ink.Band)
             trace(ring, Ink.Ring)
 
             val present = at(turn(now), rim)
-            drawCircle(Ink.Deck, 8.dp.toPx(), present)
+            drawCircle(Ink.Paper.copy(alpha = 0.25f), 11.dp.toPx(), present)
+            drawCircle(Color(0xFF1A2542), 8.dp.toPx(), present)
             drawCircle(Ink.Paper, 5.dp.toPx(), present)
         }
         centre()

@@ -33,6 +33,46 @@ object Ink {
     fun of(source: Source) = if (source == Source.BAND) Band else Ring
 }
 
+/** A colour and an icon for each kind of reading. They mark the kind; device colours stay blue and amber. */
+object Tone {
+    val Heart = Color(0xFFFF6B81)
+    val Steps = Color(0xFF4FD6A1)
+    val Sleep = Color(0xFFA99CFF)
+    val Oxygen = Color(0xFF4CC3F0)
+    val Stress = Color(0xFFF2A65A)
+    val Hrv = Color(0xFFE283E0)
+    val Breathing = Color(0xFF6FD6D0)
+    val Mood = Color(0xFFFFD166)
+    val Fatigue = Color(0xFF9DB0DA)
+    val Vitality = Color(0xFFB6E36A)
+}
+
+val Measure.tone: Color
+    get() = when (this) {
+        Measure.HEART -> Tone.Heart
+        Measure.OXYGEN -> Tone.Oxygen
+        Measure.STRESS -> Tone.Stress
+        Measure.HRV -> Tone.Hrv
+        Measure.BREATHING -> Tone.Breathing
+        Measure.MOOD -> Tone.Mood
+        Measure.FATIGUE -> Tone.Fatigue
+        Measure.VITALITY -> Tone.Vitality
+    }
+
+val Measure.icon: Int
+    get() = when (this) {
+        Measure.HEART -> R.drawable.ic_heart_pulse
+        Measure.OXYGEN -> R.drawable.ic_droplets
+        Measure.STRESS -> R.drawable.ic_gauge
+        Measure.HRV -> R.drawable.ic_activity
+        Measure.BREATHING -> R.drawable.ic_wind
+        Measure.MOOD -> R.drawable.ic_smile
+        Measure.FATIGUE -> R.drawable.ic_battery_medium
+        Measure.VITALITY -> R.drawable.ic_zap
+    }
+
+val Source.icon: Int get() = if (this == Source.BAND) R.drawable.ic_watch else R.drawable.ic_circle_dot
+
 private val Barlow = FontFamily(
     Font(R.font.barlow_regular, FontWeight.Normal),
     Font(R.font.barlow_medium, FontWeight.Medium),
