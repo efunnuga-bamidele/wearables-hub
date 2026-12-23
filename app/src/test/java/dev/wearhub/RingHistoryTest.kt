@@ -49,7 +49,7 @@ class RingHistoryTest {
         assertEquals(listOf(Sample(Measure.HRV, day.atTime(0, 30), 48, false)), parser.add(packet(0x39, 1, 0, 0, 48)))
         parser.add(packet(0x39, 0, 4, 30))
         assertEquals(listOf(Sample(Measure.HRV, day.minusDays(1).atTime(23, 30), 52, false)),
-            parser.add(packet(0x39, 4, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 52)))
+            parser.add(packet(0x39, 4, 0, 0, 0, 0, 0, 0, 0, 0, 0, 52)))
     }
 
     private fun big(kind: Int, data: List<Int>) =
