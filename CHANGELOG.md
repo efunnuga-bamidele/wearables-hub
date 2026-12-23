@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.9.0
+
+- **A picture of a real heart** replaces the love-heart symbol, in the dial, on the heart rate button and in History. It still beats in time with a live reading.
+- **A background picture about heart health and exercise:** a heart, a heartbeat trace and people exercising, kept faint behind every page. Pictures are from Health Icons (public domain, CC0).
+
 ## 1.8.0
 
 - **Measure blood oxygen with the ring on request,** beside heart rate on the Today page. It stops at the first reading and saves it. Untested on the R04 until its first run; the request comes from published notes on sister rings.

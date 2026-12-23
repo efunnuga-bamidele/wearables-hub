@@ -30,6 +30,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
+import androidx.compose.material3.Icon
+import androidx.compose.ui.res.painterResource
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -154,7 +156,7 @@ fun TodayScreen(vm: Hub, onOpenDevices: () -> Unit) {
             DayDial(day, now, Modifier.widthIn(max = 340.dp).align(Alignment.CenterHorizontally)) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     val colour = if (beat == null) Ink.Rail else Tone.Heart
-                    if (beat?.live == true) BeatingHeart(beat.bpm, colour) else Heart(colour, Modifier.size(24.dp))
+                    if (beat?.live == true) BeatingHeart(beat.bpm, colour) else Heart(colour, Modifier.size(40.dp))
                     Count(beat?.bpm, MaterialTheme.typography.displayLarge)
                     Text("bpm", style = MaterialTheme.typography.labelMedium, color = Ink.Mist)
                     Small(
@@ -190,7 +192,7 @@ fun TodayScreen(vm: Hub, onOpenDevices: () -> Unit) {
                     Small("Measure now with the ring", Modifier.align(Alignment.CenterHorizontally))
                     Row(Modifier.align(Alignment.CenterHorizontally), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Button({ vm.startMeasuring(Measure.HEART) }, Modifier.heightIn(min = 48.dp)) {
-                            Glyph(R.drawable.ic_heart_pulse, Ink.OnSignal, Modifier.padding(end = 8.dp))
+                            Glyph(R.drawable.ic_heart_organ, Ink.OnSignal, Modifier.padding(end = 8.dp))
                             Text("Heart rate")
                         }
                         Button({ vm.startMeasuring(Measure.OXYGEN) }, Modifier.heightIn(min = 48.dp)) {
@@ -308,16 +310,10 @@ private fun Tile(m: Measure, latest: Pair<Source, Sample>?, day: List<Sample>, m
         Small(latest?.let { (source, s) -> "${s.time.format(HM)}, ${source.label.lowercase()}" } ?: "No reading yet")
     }
 
-private fun heart(size: Size) = Path().apply {
-    val (w, h) = size
-    moveTo(w / 2, h * 0.94f)
-    cubicTo(-w * 0.18f, h * 0.52f, w * 0.12f, -h * 0.08f, w / 2, h * 0.28f)
-    cubicTo(w * 0.88f, -h * 0.08f, w * 1.18f, h * 0.52f, w / 2, h * 0.94f)
-    close()
-}
-
+/** A picture of a real heart. */
 @Composable
-private fun Heart(colour: Color, modifier: Modifier = Modifier) = Canvas(modifier) { drawPath(heart(size), colour) }
+private fun Heart(colour: Color, modifier: Modifier = Modifier) =
+    Icon(painterResource(R.drawable.ic_heart_organ), null, modifier, colour)
 
 /** Beats in time with the reading while it is live. */
 @Composable
@@ -325,10 +321,10 @@ private fun BeatingHeart(bpm: Int, colour: Color) {
     val period = 60_000 / bpm.coerceIn(30, 220)
     val scale by rememberInfiniteTransition(label = "pulse").animateFloat(
         1f, 1f,
-        infiniteRepeatable(keyframes { durationMillis = period; 1f at 0; 1.22f at period * 15 / 100; 1f at period * 45 / 100 }, RepeatMode.Restart),
+        infiniteRepeatable(keyframes { durationMillis = period; 1f at 0; 1.18f at period * 15 / 100; 1f at period * 45 / 100 }, RepeatMode.Restart),
         label = "beat",
     )
-    Heart(colour, Modifier.size(24.dp).graphicsLayer { scaleX = scale; scaleY = scale })
+    Heart(colour, Modifier.size(40.dp).graphicsLayer { scaleX = scale; scaleY = scale })
 }
 
 /**

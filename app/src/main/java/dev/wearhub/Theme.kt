@@ -61,7 +61,7 @@ val Measure.tone: Color
 
 val Measure.icon: Int
     get() = when (this) {
-        Measure.HEART -> R.drawable.ic_heart_pulse
+        Measure.HEART -> R.drawable.ic_heart_organ
         Measure.OXYGEN -> R.drawable.ic_droplets
         Measure.STRESS -> R.drawable.ic_gauge
         Measure.HRV -> R.drawable.ic_activity

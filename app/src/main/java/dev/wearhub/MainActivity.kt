@@ -90,6 +90,7 @@ private fun HubScreen(vm: Hub) {
     val pager = rememberPagerState { PAGES.size }
     val scope = rememberCoroutineScope()
     fun open(page: Int) { scope.launch { pager.animateScrollToPage(page) } }
+    Backdrop()
     Column(Modifier.fillMaxSize().safeDrawingPadding()) {
         HorizontalPager(pager, Modifier.weight(1f)) { page ->
             when (page) {
