@@ -43,12 +43,12 @@ jobs:
         with:
           name: wearables-hub-apk
           path: dist/
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: screens
-          path: app/build/screens/
-          if-no-files-found: ignore
+      # Pictures of the real screens, drawn by ScreensTest with made-up readings
+      - name: Save the screens to the screens branch
+        run: |
+          cd app/build/screens
+          git init -q -b screens && git add . && git -c user.name=github-actions -c user.email=actions@github.com commit -qm "Screens from ${{ github.ref_name }} $GITHUB_SHA"
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/$GITHUB_REPOSITORY" screens
       # A new wearhub.versionName on main publishes a release that a phone can download without signing in
       - name: Publish release
         if: github.ref == 'refs/heads/main'
