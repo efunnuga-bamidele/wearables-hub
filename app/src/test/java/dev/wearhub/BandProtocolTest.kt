@@ -53,6 +53,14 @@ class BandProtocolTest {
         assertNull(BandParser().add(device(0x45, 76, 0)))
     }
 
+    @Test fun evensOutBusyReadingsForDrawing() {
+        val at = LocalDateTime.of(2026, 1, 2, 10, 0)
+        val busy = listOf(60, 62, 64).mapIndexed { i, v -> Sample(Measure.HEART, at.plusMinutes(i.toLong()), v, false) } +
+            Sample(Measure.HEART, at.plusMinutes(25), 80, false)
+        assertEquals(listOf(at.plusMinutes(10) to 62, at.plusMinutes(30) to 80), busy.evenedOut(20).map { it.time to it.value })
+        assertEquals(busy.take(1), busy.take(1).evenedOut(20))
+    }
+
     @Test fun joinsPartsEvenWhenARecordIsCutInHalf() {
         val all = bytes(26, 1, 2, 3, 4, 5, 97, 26, 1, 2, 3, 14, 5, 98)
         val p = BandParser()

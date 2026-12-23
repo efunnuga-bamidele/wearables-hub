@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.7.1
+
+- The small lines on the tiles and the heart rate on the dial are evened out (20 and 10 minute averages), so readings saved every minute no longer draw as a jagged block. The saved readings are unchanged.
+- Claude Bridge waits a moment after you approve screen access, so its own approval notice isn't in the first picture.
+
 ## 1.7.0
 
 - **A richer look in both apps.** Icons throughout (Lucide, ISC licence), panels lit from above with a fine edge, and a colour for each kind of reading. Blue and amber still mean band and ring in the charts.

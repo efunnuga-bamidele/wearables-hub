@@ -291,7 +291,7 @@ private fun Tile(m: Measure, latest: Pair<Source, Sample>?, day: List<Sample>, m
             if (m.unit.isNotEmpty() && latest != null) Small(m.unit, Modifier.padding(bottom = 5.dp))
         }
         if (day.size > 1) {
-            Spark(day, m.tone, Modifier.fillMaxWidth().height(40.dp))
+            Spark(day.evenedOut(20), m.tone, Modifier.fillMaxWidth().height(40.dp))
             RangeBar(day.minOf { it.value }, day.maxOf { it.value }, latest?.second?.value ?: day.last().value, m.tone, Modifier.fillMaxWidth())
         } else {
             Spacer(Modifier.weight(1f))
@@ -330,8 +330,8 @@ private fun BeatingHeart(bpm: Int, colour: Color) {
 fun DayDial(day: DayData, now: LocalDateTime, modifier: Modifier = Modifier, centre: @Composable () -> Unit) {
     val measurer = rememberTextMeasurer()
     val hours = MaterialTheme.typography.labelSmall.copy(color = Ink.Mist)
-    val band = day.of(Measure.HEART, Source.BAND)
-    val ring = day.of(Measure.HEART, Source.RING)
+    val band = remember(day) { day.of(Measure.HEART, Source.BAND).evenedOut(10) }
+    val ring = remember(day) { day.of(Measure.HEART, Source.RING).evenedOut(10) }
     val all = band + ring
     val drawn = remember { Animatable(0f) }
     LaunchedEffect(all.isNotEmpty()) {

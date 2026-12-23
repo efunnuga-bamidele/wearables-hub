@@ -191,6 +191,18 @@ class BandParser {
     }
 }
 
+/**
+ * One average for each stretch of [minutes], for drawing. Readings saved every minute make a line too
+ * busy to read at a glance; the saved readings themselves are left as they are.
+ */
+fun List<Sample>.evenedOut(minutes: Int): List<Sample> {
+    if (size < 2) return this
+    return groupBy { it.time.toLocalDate() to it.time.toLocalTime().toSecondOfDay() / (minutes * 60) }.map { (slot, items) ->
+        val start = slot.first.atStartOfDay().plusMinutes(slot.second.toLong() * minutes)
+        Sample(items.first().measure, start.plusMinutes(minutes / 2L), Math.round(items.map { it.value }.average()).toInt(), false)
+    }.sortedBy { it.time }
+}
+
 /** Joins new samples to old ones: one per moment, in time order, keeping the newest [max]. */
 fun merge(old: List<Sample>, new: List<Sample>, max: Int = 3_000): List<Sample> =
     (old + new).associateBy { it.time }.values.sortedBy { it.time }.takeLast(max)

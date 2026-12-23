@@ -228,6 +228,7 @@ class Bridge(private val app: Application) {
                     return problem("Refused on the phone")
                 }
                 granted += command.grant
+                delay(1_500) // lets the approval notice leave the screen before anything looks at it or touches it
                 note("You approved: $what")
             }
             note("Claude: $wire ${args.optString("path").take(80)}".trim())
