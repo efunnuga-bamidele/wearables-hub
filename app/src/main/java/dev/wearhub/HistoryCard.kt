@@ -11,11 +11,14 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Card
-import androidx.compose.material3.FilterChip
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -49,8 +52,8 @@ import kotlin.math.abs
 
 private val HM = DateTimeFormatter.ofPattern("HH:mm")
 private val DAY = DateTimeFormatter.ofPattern("d MMM")
-private val BandColour = Color(0xFF3987E5)
-private val RingColour = Color(0xFFD95926)
+private val BandColour = Ink.Band
+private val RingColour = Ink.Ring
 
 /** What one chart needs. Exactly one of the lists is filled, apart from the ring's readings in a day. */
 private class ChartData(
@@ -70,7 +73,7 @@ private fun load(store: HistoryStore, topic: Topic, span: Span, last: LocalDate)
             ChartData(topic, span, first, last, points = store.samples(Source.BAND, topic.measure, last),
                 ringPoints = store.samples(Source.RING, topic.measure, last))
         } else {
-            ChartData(topic, span, first, last, ranges = store.ranges(topic.measure, first, last))
+            ChartData(topic, span, first, last, ranges = Source.entries.firstNotNullOfOrNull { s -> store.ranges(s, topic.measure, first, last).takeIf { it.isNotEmpty() } }.orEmpty())
         }
     }
 }
@@ -89,31 +92,37 @@ fun HistoryCard(hub: Hub, today: LocalDate = LocalDate.now()) {
         data = withContext(Dispatchers.IO) { load(hub.history, topic, span, last) }
     }
 
-    Card(Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("History", style = MaterialTheme.typography.titleLarge)
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Span.entries.forEach { s -> FilterChip(s == span, { span = s }, { Text(s.label) }) }
-            }
-            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Topic.all.forEach { t -> FilterChip(t == topic, { topic = t }, { Text(t.label) }) }
-            }
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Segmented(Span.entries, span, { it.label }) { span = it }
+        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Topic.all.forEach { t -> Choice(t.label, t == topic, rest = Ink.Deck) { topic = t } }
+        }
+        Panel {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 TextButton({ last = last.minusDays(span.days.toLong()) }) { Text("Earlier") }
                 Text(
                     if (span == Span.DAY) last.format(DAY) else "${span.firstDay(last).format(DAY)} to ${last.format(DAY)}",
                     Modifier.weight(1f), textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                    style = MaterialTheme.typography.titleMedium,
                 )
                 TextButton({ last = minOf(today, last.plusDays(span.days.toLong())) }, enabled = last < today) { Text("Later") }
             }
-            data?.let { d -> if (d.isEmpty) Small("Nothing saved for this period.") else Chart(d) }
+            // The old chart fades into the new one, then the new one draws itself in
+            Crossfade(data, animationSpec = tween(200), label = "chart") { d ->
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (d != null) { if (d.isEmpty) Small("Nothing saved for this period.") else Chart(d) }
+                }
+            }
             (topic as? Topic.Of)?.measure?.takeIf { !it.checked }?.let { Small("Not confirmed yet: please compare with FitPro.") }
+        }
+        Panel {
+            Text("Your saved readings", style = MaterialTheme.typography.titleMedium)
+            Small("${grouped(hub.historyCount)} readings are saved privately on this phone. Uninstalling the app deletes them, so export first.")
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                TextButton({ export.launch("wearables-$today.csv") }, enabled = hub.historyCount > 0) { Text("Export CSV") }
+                OutlinedButton({ export.launch("wearables-$today.csv") }, enabled = hub.historyCount > 0) { Text("Export CSV") }
                 TextButton({ asking = true }, enabled = hub.historyCount > 0) { Text("Delete history") }
             }
             hub.historyMessage?.let { Small(it) }
-            Small("${hub.historyCount} readings saved privately on this phone. Uninstalling the app deletes them, so export first.")
         }
     }
     if (asking) {
@@ -164,7 +173,7 @@ private fun DayLine(d: ChartData) {
     Reading(picked?.let { p -> "${p.time.format(HM)}   ${p.value} ${measure.unit}" + if (p in d.ringPoints) " (ring)" else "" } ?: summary)
     Plot(top, bottom, "${measure.label} on ${d.last.format(DAY)}. $summary", { at, width ->
         picked = everything.minByOrNull { abs(x(it, width) - at) }
-    }) {
+    }) { reveal ->
         fun y(v: Int) = size.height * (1f - (v - bottom).toFloat() / (top - bottom).coerceAtLeast(1))
         val path = Path()
         d.points.forEachIndexed { i, p ->
@@ -177,17 +186,29 @@ private fun DayLine(d: ChartData) {
                 path.lineTo(px, y(p.value))
             }
         }
-        drawPath(path, BandColour, style = Stroke(2.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
-        d.ringPoints.forEach { dot(RingColour, Offset(x(it, size.width), y(it.value)), it) }
+        clipRect(right = size.width * reveal) {
+            drawPath(path, BandColour, style = Stroke(2.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
+            if (d.ringPoints.size < 8) {
+                d.ringPoints.forEach { dot(RingColour, Offset(x(it, size.width), y(it.value)), it) }
+            } else {
+                val ring = Path()
+                d.ringPoints.forEachIndexed { i, p ->
+                    if (i == 0 || Duration.between(d.ringPoints[i - 1].time, p.time).toMinutes() > 30) ring.moveTo(x(p, size.width), y(p.value))
+                    else ring.lineTo(x(p, size.width), y(p.value))
+                }
+                drawPath(ring, RingColour, style = Stroke(2.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
+            }
+        }
         picked?.let { dot(if (it in d.ringPoints) RingColour else BandColour, Offset(x(it, size.width), y(it.value)), it, big = true) }
     }
     AxisRow(listOf("00:00", "06:00", "12:00", "18:00", "24:00"))
-    if (d.ringPoints.isNotEmpty()) Legend(listOf("Band" to BandColour, "Ring" to RingColour))
+    if (d.ringPoints.isNotEmpty() && d.points.isNotEmpty()) Legend(listOf("Band" to BandColour, "Ring" to RingColour))
+    else if (d.ringPoints.isNotEmpty()) Legend(listOf("Ring" to RingColour))
 }
 
 @Suppress("UNUSED_PARAMETER")
 private fun DrawScope.dot(colour: Color, at: Offset, p: Sample, big: Boolean = false) {
-    drawCircle(Color(0xFF1A2326), (if (big) 8 else 6).dp.toPx(), at)
+    drawCircle(Ink.Deck, (if (big) 8 else 6).dp.toPx(), at)
     drawCircle(colour, (if (big) 6 else 4).dp.toPx(), at)
 }
 
@@ -202,19 +223,23 @@ private fun RangesChart(d: ChartData) {
     val top = if (measure == Measure.OXYGEN) minOf(100, high + pad) else high + pad
     val summary = "Daily average ${d.ranges.minOf { it.average }} to ${d.ranges.maxOf { it.average }} ${measure.unit}".trim()
     Reading(picked?.let { "${it.day.format(DAY)}   average ${it.average}, ${it.low} to ${it.high} ${measure.unit}" } ?: summary)
-    Plot(top, bottom, "${measure.label} by day. $summary", { at, width -> picked = d.ranges.minByOrNull { abs(centre(it.day, d, width) - at) } }) {
+    Plot(top, bottom, "${measure.label} by day. $summary", { at, width -> picked = d.ranges.minByOrNull { abs(centre(it.day, d, width) - at) } }) { reveal ->
+        val colour = Ink.of(d.ranges.first().source)
         fun y(v: Int) = size.height * (1f - (v - bottom).toFloat() / (top - bottom).coerceAtLeast(1))
         val w = barWidth(d, size.width, 1)
         d.ranges.forEach { r ->
             val cx = centre(r.day, d, size.width)
             val faint = picked != null && picked != r
-            drawRoundRect(BandColour.copy(alpha = if (faint) 0.25f else 0.45f), Offset(cx - w / 2, y(r.high)),
-                Size(w, (y(r.low) - y(r.high)).coerceAtLeast(2.dp.toPx())), CornerRadius(w / 2))
-            drawCircle(BandColour, w / 2, Offset(cx, y(r.average)))
+            // Each bar opens out from its average
+            val from = y(r.average) + (y(r.high) - y(r.average)) * reveal
+            val to = y(r.average) + (y(r.low) - y(r.average)) * reveal
+            drawRoundRect(colour.copy(alpha = if (faint) 0.25f else 0.45f), Offset(cx - w / 2, from),
+                Size(w, (to - from).coerceAtLeast(2.dp.toPx())), CornerRadius(w / 2))
+            drawCircle(colour, w / 2, Offset(cx, y(r.average)))
         }
     }
     AxisRow(listOf(d.first.format(DAY), d.last.format(DAY)))
-    Small("Bar: lowest to highest. Dot: average. Band only.")
+    Small("Bar: lowest to highest. Dot: average. ${d.ranges.first().source.label} only.")
 }
 
 @Composable
@@ -235,13 +260,13 @@ private fun TotalsChart(d: ChartData) {
     } ?: summary)
     Plot(top, 0, "${d.topic.label} by day. $summary", { at, width ->
         picked = d.totals.map { it.day }.minByOrNull { abs(centre(it, d, width) - at) }
-    }, { if (sleep) "${it / 60}h" else "$it" }) {
+    }, { if (sleep) "${it / 60}h" else "$it" }) { reveal ->
         val w = barWidth(d, size.width, sources.size)
         val gap = 2.dp.toPx()
         d.totals.forEach { t ->
             val slot = sources.indexOf(t.source) - (sources.size - 1) / 2f
             val left = centre(t.day, d, size.width) + slot * (w + gap) - w / 2
-            val h = size.height * t.value / top
+            val h = size.height * t.value / top * reveal
             val colour = if (t.source == Source.BAND) BandColour else RingColour
             val r = minOf(4.dp.toPx(), w / 2, h)
             val bar = Path().apply { // rounded at the top, square on the baseline
@@ -270,9 +295,11 @@ private fun DrawScope.barWidth(d: ChartData, width: Float, series: Int) =
 @Composable
 private fun Plot(
     top: Int, bottom: Int, description: String, onTouch: (Float, Float) -> Unit,
-    format: (Int) -> String = { "$it" }, draw: DrawScope.() -> Unit,
+    format: (Int) -> String = { "$it" }, draw: DrawScope.(Float) -> Unit,
 ) {
-    val grid = MaterialTheme.colorScheme.outlineVariant
+    val grid = Ink.Rail
+    val reveal = remember(description) { Animatable(0f) }
+    LaunchedEffect(description) { reveal.animateTo(1f, tween(450, easing = FastOutSlowInEasing)) }
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Column(Modifier.height(160.dp), verticalArrangement = Arrangement.SpaceBetween, horizontalAlignment = Alignment.End) {
             Small(format(top))
@@ -284,17 +311,7 @@ private fun Plot(
                 .pointerInput(description, top) { detectTapGestures { onTouch(it.x, size.width.toFloat()) } },
         ) {
             for (i in 0..2) drawLine(grid, Offset(0f, size.height * i / 2), Offset(size.width, size.height * i / 2), 1.dp.toPx())
-            draw()
-        }
-    }
-}
-
-@Composable
-private fun Legend(items: List<Pair<String, Color>>) = Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-    items.forEach { (label, colour) ->
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            Canvas(Modifier.size(10.dp)) { drawCircle(colour) }
-            Small(label)
+            draw(reveal.value)
         }
     }
 }
@@ -305,7 +322,3 @@ private fun AxisRow(labels: List<String>) =
 
 @Composable
 private fun Reading(text: String) = Text(text, style = MaterialTheme.typography.titleSmall)
-
-@Composable
-private fun Small(text: String) =
-    Text(text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)

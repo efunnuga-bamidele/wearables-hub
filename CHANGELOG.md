@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.5.0
+
+- **New look.** Three pages you swipe between: Today, History and Devices. One typeface (Barlow) and one colour system throughout: blue always means the band and amber always means the ring.
+- **Today** opens on a 24-hour dial: heart rate drawn around the clock, sleep along the rim, a marker at the present time and your latest heart rate in the middle, beating in time while it is live. Below it are steps, sleep, blood oxygen, stress, HRV and breathing, each with the time and device it came from and a small line of the day so far.
+- **Motion that shows what changed:** numbers count to their new value, charts draw themselves in, and the page marker follows your finger.
+- **More data from the ring.** The app now asks the ring for what it saved by itself: steps for the last week, heart rate through the day, stress, HRV, blood oxygen and sleep, and it listens for the ring's own battery and step updates. It reads again every 10 minutes while connected. These requests are untested on the R04 until the first run on a real ring; one the ring doesn't know is only noted in the log.
+- **The safety gate is wider, and still closed to everything else.** The ring could be sent four requests before. It can now also be sent the requests above, which only ask for readings. Settings, the clock, resets and firmware updates are still refused, and the tests try them.
+- **More data from the band without FitPro.** The band's live readings are saved once a minute, so history builds while the app is connected.
+- History keeps the ring's and the band's sleep and daily ranges apart. Readings saved by 1.4.0 are kept.
+
 ## 1.4.0
 
 - Saved history, kept privately on the phone

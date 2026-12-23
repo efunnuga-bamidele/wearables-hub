@@ -21,6 +21,9 @@ object Ids {
     val RING_SERVICE: UUID = UUID.fromString("6e40fff0-b5a3-f393-e0a9-e50e24dcca9e")
     val RING_WRITE: UUID = UUID.fromString("6e400002-b5a3-f393-e0a9-e50e24dcca9e")
     val RING_NOTIFY: UUID = UUID.fromString("6e400003-b5a3-f393-e0a9-e50e24dcca9e")
+    val RING_BIG_SERVICE: UUID = UUID.fromString("de5bf728-d711-4e47-af26-65e3012a5dc7")
+    val RING_BIG_NOTIFY: UUID = UUID.fromString("de5bf729-d711-4e47-af26-65e3012a5dc7")
+    val RING_BIG_WRITE: UUID = UUID.fromString("de5bf72a-d711-4e47-af26-65e3012a5dc7")
     val BATTERY_SERVICE: UUID = shortUuid("180f")
     val BATTERY_LEVEL: UUID = shortUuid("2a19")
     val BAND_SERVICE: UUID = UUID.fromString("4cdabaa0-2cea-c0c1-b38d-a0481ae60a97")
@@ -39,7 +42,7 @@ fun BluetoothGattCharacteristic.describe(): String = listOf(
 
 /**
  * One Bluetooth connection. Runs one operation at a time, and only touches [allowedServices],
- * so the firmware update services can't be reached. All callbacks arrive on the main thread.
+ * and only sends what [RingProtocol.isAllowed] accepts. All callbacks arrive on the main thread.
  */
 @SuppressLint("MissingPermission") // MainActivity asks for BLUETOOTH_CONNECT first
 class BleLink(
@@ -177,7 +180,9 @@ class BleLink(
     @Suppress("DEPRECATION")
     fun sendToRing(packet: ByteArray) {
         require(RingProtocol.isAllowed(packet)) { "Refusing unapproved ring command" }
-        val c = service(Ids.RING_SERVICE)?.getCharacteristic(Ids.RING_WRITE) ?: return
+        val c = if (RingProtocol.isBig(packet)) service(Ids.RING_BIG_SERVICE)?.getCharacteristic(Ids.RING_BIG_WRITE)
+        else service(Ids.RING_SERVICE)?.getCharacteristic(Ids.RING_WRITE)
+        if (c == null) return
         val type = BluetoothGattCharacteristic.WRITE_TYPE_NO_RESPONSE
         enqueue(Op("ring request") { g ->
             if (Build.VERSION.SDK_INT >= 33) {

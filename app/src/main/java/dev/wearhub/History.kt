@@ -6,7 +6,7 @@ import java.time.LocalDateTime
 enum class Source(val label: String) { BAND("Band"), RING("Ring") }
 
 /** One day of one measure. */
-data class DayRange(val day: LocalDate, val low: Int, val average: Int, val high: Int)
+data class DayRange(val day: LocalDate, val source: Source, val low: Int, val average: Int, val high: Int)
 
 /** One day's total, such as steps or minutes asleep. */
 data class DayTotal(val day: LocalDate, val source: Source, val value: Int)

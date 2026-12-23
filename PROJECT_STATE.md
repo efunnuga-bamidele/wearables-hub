@@ -13,13 +13,15 @@ The 1.0 source is on the home laptop (`~/Documents/Wearables Hub`), which was of
 | Ring: battery, steps, heart rate | Worked on the real ring in 1.0 |
 | Band capture | Worked on the real band in 1.0 |
 | Band readings | In the app since 1.3.0, listen-only. Stress, HRV, breathing and sleep still need comparing with FitPro |
-| History | On-phone SQLite since 1.4.0, with charts and CSV export |
-| Bridge | Its own app since 1.2.0. Unit tested; relay live on a temporary cloud Supabase project. The combined 1.1.0 version worked on the POCO X7; the two separate apps have not been tried together yet |
+| History | On-phone SQLite since 1.4.0, with charts and CSV export. Since 1.5.0 it also keeps the band's live readings once a minute and the ring's own history |
+| Ring history | New in 1.5.0 from published notes on sister rings (`docs/RING-PROTOCOL.md`). Unit tested with made-up packets; not yet run on the real R04 |
+| Look | Redesigned in 1.5.0: Today dial, History and Devices pages; colours and type in `Theme.kt`. Checked from the pictures `ScreensTest` draws, not yet on the phone |
+| Bridge | Its own app since 1.2.0. Unit tested; relay live on a temporary cloud Supabase project. The two separate 1.3.0 apps worked together on the POCO X7 on 23 Dec |
 
 ## Next
 
-1. Try the two separate apps together on the POCO X7.
-2. Compare the band readings with FitPro.
+1. Run 1.5.0 on the POCO X7 and read the log to see which ring history requests the R04 answers.
+2. Compare the band readings with FitPro, using the FitPro screens of 23 Dec; name the band's mood, fatigue and vitality scores.
 3. In January: move the relay to the home server (the owner wants all databases there), let `Relay.parse` accept its address, then delete the cloud project.
 4. In January: copy the history to the home server (agreed 23 Dec; on the phone until then).
 5. Workouts with GPS, goals, reminders, heart rate alerts and a weight log.

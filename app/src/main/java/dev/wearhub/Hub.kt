@@ -41,6 +41,7 @@ class Hub(private val app: Application) {
     var steps by mutableStateOf<StepTotals?>(null); private set
     var heartRate by mutableStateOf<Int?>(null); private set
     var measuring by mutableStateOf(false); private set
+    var syncing by mutableStateOf(false); private set
 
     var bandStatus by mutableStateOf(Status.OFF); private set
     var bandMessage by mutableStateOf<String?>(null); private set
@@ -65,6 +66,10 @@ class Hub(private val app: Application) {
     private var ring: BleLink? = null
     private var band: BleLink? = null
     private var measureJob: Job? = null
+    private var syncJob: Job? = null
+    private var ringHistory = RingHistoryParser()
+    private var stepsDay: LocalDate = LocalDate.now()
+    private val savedMinute = HashMap<Measure, LocalDateTime>()
     private val oneAtATime = Dispatchers.IO.limitedParallelism(1)
     private val stepsParser = StepsParser()
     private var bandParser = BandParser()
@@ -88,6 +93,9 @@ class Hub(private val app: Application) {
     }
 
     fun deleteHistory() = save("History deleted") { it.deleteAll() }
+
+    /** Reloads the screens after the saved readings were changed from outside. */
+    fun refreshHistory() = save { }
 
     private fun note(source: String, text: String) {
         if (log.size >= MAX_LOG) log.removeAt(0)
@@ -120,7 +128,7 @@ class Hub(private val app: Application) {
         ringMessage = null
         val device = paired { it.startsWith("R04_") }.getOrElse { ringMessage = it.message; return }
         ringStatus = Status.CONNECTING
-        val link = BleLink(app, device, setOf(Ids.RING_SERVICE), ringListener)
+        val link = BleLink(app, device, setOf(Ids.RING_SERVICE, Ids.RING_BIG_SERVICE), ringListener)
         ring = link
         link.connect()
     }
@@ -128,6 +136,7 @@ class Hub(private val app: Application) {
     fun disconnectRing() {
         val link = ring ?: return
         val wasMeasuring = measuring
+        syncJob?.cancel()
         stopHeartRate()
         ring = null
         ringStatus = Status.OFF
@@ -140,9 +149,48 @@ class Hub(private val app: Application) {
     }
 
     fun refreshRing() {
-        stepsParser.reset()
-        ring?.sendToRing(RingProtocol.batteryRequest)
-        ring?.sendToRing(RingProtocol.stepsTodayRequest)
+        val link = ring ?: return
+        syncJob?.cancel()
+        syncJob = scope.launch {
+            var full = true
+            while (ring === link) { // again every 10 minutes while connected
+                syncRing(link, full)
+                full = false
+                delay(10 * 60_000)
+            }
+        }
+    }
+
+    /** Asks for one thing at a time, with a pause for the ring to answer. */
+    private suspend fun syncRing(link: BleLink, full: Boolean) {
+        syncing = true
+        try {
+            val today = LocalDate.now()
+            suspend fun ask(packet: ByteArray, wait: Long = 1_500) {
+                while (measuring) delay(1_000) // a measurement comes first
+                link.sendToRing(packet)
+                delay(wait)
+            }
+            ringHistory = RingHistoryParser()
+            stepsParser.reset()
+            ask(RingProtocol.batteryRequest, 500)
+            for (ago in 0..if (full) RingProtocol.MAX_DAYS_AGO else 0) {
+                stepsDay = today.minusDays(ago.toLong())
+                ask(RingProtocol.stepsRequest(ago), 1_000)
+            }
+            for (ago in 0..if (full) 2 else 0) ask(RingProtocol.heartRequest(today.minusDays(ago.toLong())), 2_500)
+            ask(RingProtocol.stressRequest)
+            for (ago in 0..if (full) 2 else 0) {
+                ringHistory.expectHrv(today.minusDays(ago.toLong()))
+                ask(RingProtocol.hrvRequest(ago))
+            }
+            ask(RingProtocol.oxygenRequest, 2_500)
+            ringHistory.resetBig()
+            ask(RingProtocol.sleepRequest, 2_500)
+            ringHistory.resetBig()
+        } finally {
+            syncing = false
+        }
     }
 
     fun startHeartRate() {
@@ -181,30 +229,48 @@ class Hub(private val app: Application) {
             ringStatus = Status.ON
             note("RING", "connected")
             link.subscribe(notify)
+            link.service(Ids.RING_BIG_SERVICE)?.getCharacteristic(Ids.RING_BIG_NOTIFY)?.let(link::subscribe)
             refreshRing()
         }
 
         override fun onData(characteristic: UUID, value: ByteArray, notified: Boolean) {
             note("RING", value.hex())
+            if (characteristic == Ids.RING_BIG_NOTIFY) {
+                ringHistory.addBig(value).forEach { r ->
+                    when (r) {
+                        is BandReading.Samples -> save { it.addSamples(Source.RING, r.items) }
+                        is BandReading.Sleep -> save { it.addSleep(Source.RING, r) }
+                        is BandReading.Activity -> Unit
+                    }
+                }
+                return
+            }
+            ringHistory.add(value).takeIf { it.isNotEmpty() }?.let { items -> save { it.addSamples(Source.RING, items) } }
             stepsParser.add(value)?.let { t ->
-                steps = t
-                val day = LocalDate.now()
-                save { it.addSteps(Source.RING, day, t.steps, t.metres) }
+                val day = t.day ?: stepsDay
+                if (day == LocalDate.now()) steps = t
+                if (t.day != null) save { it.addSteps(Source.RING, t.day, t.steps, t.metres) }
             }
             when (val m = RingProtocol.parse(value)) {
                 is RingProtocol.Battery -> ringBattery = m
+                is RingProtocol.LiveSteps -> {
+                    steps = StepTotals(m.steps, m.metres, LocalDate.now())
+                    save { it.addSteps(Source.RING, LocalDate.now(), m.steps, m.metres) }
+                }
                 is RingProtocol.HeartRate -> if (measuring && m.bpm > 0) heartRate = m.bpm
                 is RingProtocol.MeasureError -> if (measuring) {
                     stopHeartRate()
                     ringMessage = "The ring couldn't measure (code ${m.code}). Is it on your finger?"
                 }
-                is RingProtocol.Rejected -> ringMessage = "The ring rejected request 0x%02X".format(m.command)
+                // Not every ring keeps every kind of history, so this is only worth a log line
+                is RingProtocol.Rejected -> note("RING", "doesn't support request 0x%02X".format(m.command))
                 null -> Unit
             }
         }
 
         override fun onClosed(reason: String) {
             measureJob?.cancel()
+            syncJob?.cancel()
             measuring = false
             ring = null
             ringStatus = Status.OFF
@@ -281,7 +347,12 @@ class Hub(private val app: Application) {
                     is BandReading.Samples -> {
                         r.items.groupBy { it.measure }
                             .forEach { (m, new) -> bandReadings[m] = merge(bandReadings[m].orEmpty(), new) }
-                        if (r.items.any { !it.live }) save { it.addSamples(Source.BAND, r.items) }
+                        // Live readings come every second or two: one a minute is enough to keep
+                        val keep = r.items.filter { !it.live } + r.items.filter { it.live }.mapNotNull { s ->
+                            val minute = s.time.withSecond(0)
+                            if (savedMinute.put(s.measure, minute) == minute) null else s.copy(time = minute, live = false)
+                        }
+                        if (keep.isNotEmpty()) save { it.addSamples(Source.BAND, keep) }
                     }
                     is BandReading.Activity -> {
                         bandActivity = r
@@ -290,7 +361,7 @@ class Hub(private val app: Application) {
                     }
                     is BandReading.Sleep -> {
                         if (r.end >= (bandSleep?.end ?: r.end)) bandSleep = r
-                        save { it.addSleep(r) }
+                        save { it.addSleep(Source.BAND, r) }
                     }
                     null -> Unit
                 }

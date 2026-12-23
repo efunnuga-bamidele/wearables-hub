@@ -37,10 +37,31 @@ class HistoryTest {
         assertEquals(listOf(70), store.samples(Source.BAND, Measure.HEART, day.plusDays(1)).map { it.value })
     }
 
-    @Test fun dailyRangesUseTheBandOnly() {
+    @Test fun dailyRangesKeepTheDevicesApart() {
         store.addSamples(Source.BAND, listOf(s(day.atTime(1, 0), 50), s(day.atTime(2, 0), 71)))
         store.addSamples(Source.RING, listOf(s(day.atTime(2, 30), 180)))
-        assertEquals(listOf(DayRange(day, 50, 61, 71)), store.ranges(Measure.HEART, day.minusDays(6), day))
+        assertEquals(listOf(DayRange(day, Source.BAND, 50, 61, 71)), store.ranges(Source.BAND, Measure.HEART, day.minusDays(6), day))
+        assertEquals(listOf(DayRange(day, Source.RING, 180, 180, 180)), store.ranges(Source.RING, Measure.HEART, day.minusDays(6), day))
+    }
+
+    @Test fun keepsEachDevicesSleepForTheSameNight() {
+        val night = BandReading.Sleep(day.minusDays(1).atTime(23, 0), day.atTime(7, 0), Duration.ofMinutes(410))
+        store.addSleep(Source.BAND, night)
+        store.addSleep(Source.RING, night.copy(asleep = Duration.ofMinutes(395)))
+        assertEquals(listOf(Source.BAND to night, Source.RING to night.copy(asleep = Duration.ofMinutes(395))), store.nights(day))
+        assertEquals(listOf(DayTotal(day, Source.BAND, 410), DayTotal(day, Source.RING, 395)), store.sleep(day, day))
+    }
+
+    @Test fun keepsSleepSavedByVersion1_4() {
+        val context = ApplicationProvider.getApplicationContext<android.content.Context>()
+        android.database.sqlite.SQLiteDatabase.openOrCreateDatabase(context.getDatabasePath("old.db").apply { parentFile!!.mkdirs() }, null).use { db ->
+            db.execSQL("CREATE TABLE sleep (start TEXT NOT NULL PRIMARY KEY, finish TEXT NOT NULL, minutes INTEGER NOT NULL) WITHOUT ROWID")
+            db.execSQL("INSERT INTO sleep VALUES ('2026-01-01T23:00:00', '2026-01-02T07:00:00', 410)")
+            db.version = 1
+        }
+        HistoryStore(context, "old.db").use { old ->
+            assertEquals(listOf(Source.BAND to BandReading.Sleep(day.minusDays(1).atTime(23, 0), day.atTime(7, 0), Duration.ofMinutes(410))), old.nights(day))
+        }
     }
 
     @Test fun stepsNeverGoDownWithinADay() {
@@ -51,7 +72,7 @@ class HistoryTest {
     }
 
     @Test fun sleepCountsOnTheDayItEnds() {
-        store.addSleep(BandReading.Sleep(day.atTime(23, 0), day.plusDays(1).atTime(6, 0), Duration.ofMinutes(400)))
+        store.addSleep(Source.BAND, BandReading.Sleep(day.atTime(23, 0), day.plusDays(1).atTime(6, 0), Duration.ofMinutes(400)))
         assertEquals(emptyList<DayTotal>(), store.sleep(day, day))
         assertEquals(400, store.sleep(day.plusDays(1), day.plusDays(1)).single().value)
     }
@@ -59,7 +80,7 @@ class HistoryTest {
     @Test fun exportsEverythingThenDeletesIt() {
         store.addSamples(Source.BAND, listOf(s(day.atTime(3, 0), 60)))
         store.addSteps(Source.RING, day, 850, 580)
-        store.addSleep(BandReading.Sleep(day.atTime(1, 0), day.atTime(6, 0), Duration.ofMinutes(290)))
+        store.addSleep(Source.BAND, BandReading.Sleep(day.atTime(1, 0), day.atTime(6, 0), Duration.ofMinutes(290)))
         val csv = StringBuilder().also { out -> store.exportCsv { out.append(it) } }.toString()
         assertEquals(listOf(
             "source,reading,start,end,value,unit",

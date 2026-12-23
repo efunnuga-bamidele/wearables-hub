@@ -16,7 +16,7 @@ Two private Android apps:
 
 ## Privacy and safety
 
-- It can send the ring only four fixed requests, and it sends the band nothing. It never opens either device's firmware update service.
+- It can send the ring only a fixed set of requests that ask for readings or start and stop a heart rate measurement (see `docs/RING-PROTOCOL.md`), and it sends the band nothing. It can't change settings, reset a device or update firmware: `RingProtocol.isAllowed` checks every message, and the tests try the forbidden ones.
 - Wearables Hub has no internet permission. History is stored in the app's private storage, is never backed up, and is deleted if you uninstall the app. Readings leave the phone only if you export them, share the log or have a session open in Claude Bridge.
 - The two apps talk through one door that Android opens only to apps signed with the same key.
 - Bridge messages are encrypted on the phone. The relay stores only scrambled text and deletes it when the session ends.
