@@ -1,0 +1,19 @@
+name: Keep signing key
+
+# GitHub deletes a cache that nobody has used for 7 days. Looking it up every 3 days keeps it.
+on:
+  schedule:
+    - cron: "17 3 */3 * *"
+
+permissions:
+  contents: read
+
+jobs:
+  keep:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/cache/restore@v4
+        with:
+          path: signing/test.keystore
+          key: test-signing-key-v2
+          fail-on-cache-miss: true

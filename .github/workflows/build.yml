@@ -22,8 +22,14 @@ jobs:
       # Keeps one test signing key between builds, so each new APK installs over the last one
       - uses: actions/cache@v4
         with:
-          path: ~/.android/debug.keystore
-          key: signing-key-v1
+          path: signing/test.keystore
+          key: test-signing-key-v2
+      - name: Make the signing key if there isn't one yet
+        run: |
+          [ -f signing/test.keystore ] && exit 0
+          mkdir -p signing
+          keytool -genkeypair -keystore signing/test.keystore -storetype PKCS12 -storepass android -alias androiddebugkey \
+            -keyalg RSA -keysize 3072 -validity 10950 -dname "CN=Wearables Hub test builds"
       - run: ./gradlew testDebugUnitTest assembleDebug --console=plain
       - run: |
           mkdir dist

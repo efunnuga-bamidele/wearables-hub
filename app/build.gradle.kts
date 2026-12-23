@@ -15,6 +15,17 @@ android {
         versionCode = providers.gradleProperty("wearhub.versionCode").get().toInt()
         versionName = providers.gradleProperty("wearhub.versionName").get()
     }
+    // GitHub builds use one saved key. Local builds fall back to your own debug key.
+    val testKey = rootProject.file("signing/test.keystore")
+    if (testKey.exists()) {
+        signingConfigs.getByName("debug").apply {
+            storeFile = testKey
+            storeType = "PKCS12"
+            storePassword = "android"
+            keyAlias = "androiddebugkey"
+            keyPassword = "android"
+        }
+    }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17

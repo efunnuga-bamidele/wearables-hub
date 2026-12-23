@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.2.1
+
+- Every build now uses the same signing key, so updates install over each other from this version on
+
 ## 1.2.0
 
 - Claude Bridge is now its own app, and Wearables Hub has no internet access again

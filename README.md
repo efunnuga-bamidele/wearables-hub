@@ -25,7 +25,7 @@ More in [docs/BRIDGE.md](docs/BRIDGE.md) and [docs/BAND-PROTOCOL.md](docs/BAND-P
 
 ## Install
 
-Download `wearables-hub.apk`, and `claude-bridge.apk` if you want it, from [Releases](../../releases). Version 1.0 was signed with a different key, so uninstall it first. Later versions install over each other.
+Download `wearables-hub.apk`, and `claude-bridge.apk` if you want it, from [Releases](../../releases). Versions before 1.2.1 used other signing keys, so uninstall those first. From 1.2.1, updates install over each other.
 
 ## Build
 
