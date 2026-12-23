@@ -2,17 +2,12 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <uses-permission android:name="android.permission.BLUETOOTH" android:maxSdkVersion="30" />
     <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
-    <!-- Used only by the Claude bridge, and only while the user has a session open -->
-    <uses-permission android:name="android.permission.INTERNET" />
-    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
-    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
-    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
-    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <!-- No INTERNET permission, on purpose: this app can't send readings anywhere itself -->
+    <permission android:name="dev.wearhub.permission.CONTROL" android:protectionLevel="signature" />
     <uses-feature android:name="android.hardware.bluetooth_le" android:required="true" />
 
     <application
         android:name=".WearApp"
-        android:usesCleartextTraffic="false"
         android:allowBackup="false"
         android:icon="@mipmap/ic_launcher"
         android:label="Wearables Hub"
@@ -23,17 +18,11 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
-        <service
-            android:name=".bridge.BridgeService"
-            android:exported="false"
-            android:foregroundServiceType="dataSync" />
-        <receiver android:name=".bridge.BridgeActions" android:exported="false" />
+        <!-- For the Claude Bridge app only: see ControlProvider -->
         <provider
-            android:name="androidx.core.content.FileProvider"
-            android:authorities="${applicationId}.files"
-            android:exported="false"
-            android:grantUriPermissions="true">
-            <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/file_paths" />
-        </provider>
+            android:name=".ControlProvider"
+            android:authorities="dev.wearhub.control"
+            android:exported="true"
+            android:permission="dev.wearhub.permission.CONTROL" />
     </application>
 </manifest>

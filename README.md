@@ -1,6 +1,9 @@
 # Wearables Hub
 
-One private Android app for an R04 smart ring (QRing) and an ACTIV FIT band (FitPro), with an optional bridge that lets Claude help test it from a chat.
+Two private Android apps:
+
+- **Wearables Hub** (`app/`) for an R04 smart ring (QRing) and an ACTIV FIT band (FitPro). It has no internet access.
+- **Claude Bridge** (`bridge/`), optional. It lets Claude help test Wearables Hub from a chat, only while you have a session open.
 
 **Not a medical device.**
 
@@ -13,7 +16,8 @@ One private Android app for an R04 smart ring (QRing) and an ACTIV FIT band (Fit
 ## Privacy and safety
 
 - It can send the ring only four fixed requests, and it sends the band nothing. It never opens either device's firmware update service.
-- Readings leave the phone only if you share the log or have a bridge session open.
+- Wearables Hub has no internet permission. Readings leave the phone only if you share the log or have a session open in Claude Bridge.
+- The two apps talk through one door that Android opens only to apps signed with the same key.
 - Bridge messages are encrypted on the phone. The relay stores only scrambled text and deletes it when the session ends.
 - Adding a file or updating the app needs your approval on the phone each time. Files are never changed, overwritten or deleted.
 
@@ -21,8 +25,8 @@ More in [docs/BRIDGE.md](docs/BRIDGE.md) and [docs/BAND-PROTOCOL.md](docs/BAND-P
 
 ## Install
 
-Download `wearables-hub.apk` from [Releases](../../releases). Version 1.0 was signed with a different key, so uninstall it first. Later versions install over each other.
+Download `wearables-hub.apk`, and `claude-bridge.apk` if you want it, from [Releases](../../releases). Version 1.0 was signed with a different key, so uninstall it first. Later versions install over each other.
 
 ## Build
 
-`./gradlew :app:testDebugUnitTest :app:assembleDebug` (JDK 17). GitHub Actions does the same on every push, and publishes a release when `versionName` changes on `main`.
+`./gradlew testDebugUnitTest assembleDebug` (JDK 17). GitHub Actions does the same on every push, and publishes a release when `wearhub.versionName` in `gradle.properties` changes on `main`.

@@ -28,6 +28,7 @@ object Rules {
     const val MAX_ADD_BYTES = 256 * 1024
     const val SESSION_MS = 30 * 60_000L
 
+    private val APPS = setOf("wearables-hub", "claude-bridge")
     private val TAG = Regex("v[0-9]{1,4}(\\.[0-9]{1,4}){1,3}")
     private val SHA = Regex("[0-9a-f]{64}")
 
@@ -41,10 +42,10 @@ object Rules {
         return if (bad) null else parts
     }
 
-    /** Updates can only come from this app's own GitHub releases. */
-    fun updateUrl(tag: String, sha256: String): String? =
-        if (TAG.matches(tag) && SHA.matches(sha256)) {
-            "https://github.com/efunnuga-bamidele/wearables-hub/releases/download/$tag/wearables-hub.apk"
+    /** Updates can only be these two apps, from their own GitHub releases. */
+    fun updateUrl(app: String, tag: String, sha256: String): String? =
+        if (app in APPS && TAG.matches(tag) && SHA.matches(sha256)) {
+            "https://github.com/efunnuga-bamidele/wearables-hub/releases/download/$tag/$app.apk"
         } else null
 }
 

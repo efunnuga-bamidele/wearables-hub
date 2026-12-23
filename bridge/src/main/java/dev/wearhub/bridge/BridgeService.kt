@@ -15,9 +15,6 @@ import android.os.IBinder
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.app.ServiceCompat
-import dev.wearhub.MainActivity
-import dev.wearhub.R
-import dev.wearhub.WearApp
 
 /** Keeps the session running while the user is in another app, with a Stop button always showing. */
 class BridgeService : Service() {
@@ -27,7 +24,7 @@ class BridgeService : Service() {
         channels(this)
         val type = if (Build.VERSION.SDK_INT >= 29) ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC else 0
         ServiceCompat.startForeground(this, ONGOING, ongoing(), type)
-        if ((application as WearApp).bridge.state == BridgeState.OFF) stopSelf()
+        if ((application as BridgeApp).bridge.state == BridgeState.OFF) stopSelf()
         return START_NOT_STICKY
     }
 
@@ -105,7 +102,7 @@ class BridgeService : Service() {
 /** Receives the notification buttons. Not exported, so other apps can't press them. */
 class BridgeActions : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
-        val bridge = (context.applicationContext as WearApp).bridge
+        val bridge = (context.applicationContext as BridgeApp).bridge
         when (intent.action) {
             STOP -> bridge.stop("You stopped the session")
             YES -> bridge.answer(intent.getIntExtra("id", -1), true)

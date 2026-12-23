@@ -24,22 +24,26 @@ jobs:
         with:
           path: ~/.android/debug.keystore
           key: signing-key-v1
-      - run: ./gradlew :app:testDebugUnitTest :app:assembleDebug --console=plain
+      - run: ./gradlew testDebugUnitTest assembleDebug --console=plain
       - run: |
-          mkdir dist && cp app/build/outputs/apk/debug/app-debug.apk dist/wearables-hub.apk
-          cd dist && sha256sum wearables-hub.apk | tee SHA256SUMS.txt
+          mkdir dist
+          cp app/build/outputs/apk/debug/app-debug.apk dist/wearables-hub.apk
+          cp bridge/build/outputs/apk/debug/bridge-debug.apk dist/claude-bridge.apk
+          cd dist && sha256sum *.apk | tee SHA256SUMS.txt
           $ANDROID_HOME/build-tools/$(ls $ANDROID_HOME/build-tools | tail -1)/apksigner verify --print-certs wearables-hub.apk
+          $ANDROID_HOME/build-tools/$(ls $ANDROID_HOME/build-tools | tail -1)/apksigner verify --print-certs claude-bridge.apk
+          ! $ANDROID_HOME/build-tools/$(ls $ANDROID_HOME/build-tools | tail -1)/aapt2 dump permissions wearables-hub.apk | grep -q permission.INTERNET
       - uses: actions/upload-artifact@v4
         with:
           name: wearables-hub-apk
           path: dist/
-      # A new versionName on main publishes a release that a phone can download without signing in
+      # A new wearhub.versionName on main publishes a release that a phone can download without signing in
       - name: Publish release
         if: github.ref == 'refs/heads/main'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          V=v$(sed -n 's/.*versionName = "\(.*\)".*/\1/p' app/build.gradle.kts)
+          V=v$(sed -n 's/^wearhub.versionName=//p' gradle.properties)
           if gh release view "$V" >/dev/null 2>&1; then echo "$V is already published"; exit 0; fi
-          gh release create "$V" dist/* --prerelease --target "$GITHUB_SHA" --title "Wearables Hub $V (test build)" \
-            --notes "Test build. Check the APK against SHA256SUMS.txt. Changes are in CHANGELOG.md."
+          gh release create "$V" dist/* --prerelease --target "$GITHUB_SHA" --title "Wearables Hub and Claude Bridge $V (test build)" \
+            --notes "Test build. Check the APKs against SHA256SUMS.txt. Changes are in CHANGELOG.md."

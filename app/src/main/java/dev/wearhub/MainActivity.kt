@@ -44,8 +44,6 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import dev.wearhub.bridge.Bridge
-import dev.wearhub.bridge.BridgeCard
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -64,14 +62,14 @@ class MainActivity : ComponentActivity() {
                     surfaceContainerHighest = Color(0xFF1A2326),
                 ),
             ) {
-                Surface(Modifier.fillMaxSize()) { HubScreen(app.hub, app.bridge) }
+                Surface(Modifier.fillMaxSize()) { HubScreen(app.hub) }
             }
         }
     }
 }
 
 @Composable
-private fun HubScreen(vm: Hub, bridge: Bridge) {
+private fun HubScreen(vm: Hub) {
     val context = LocalContext.current
     var pending by remember { mutableStateOf<(() -> Unit)?>(null) }
     var denied by remember { mutableStateOf(false) }
@@ -154,7 +152,6 @@ private fun HubScreen(vm: Hub, bridge: Bridge) {
                 )
             }
         }
-        item { BridgeCard(bridge) }
         item {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("Log (${vm.log.size})", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
@@ -174,7 +171,7 @@ private fun HubScreen(vm: Hub, bridge: Bridge) {
         }
         item {
             Text(
-                "Not a medical device. Readings stay on this phone unless you share the log or open a bridge session.",
+                "Not a medical device. Readings stay on this phone unless you share the log or start a session in Claude Bridge.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )

@@ -65,9 +65,10 @@ class BridgeTest {
         val sha = "a".repeat(64)
         assertEquals(
             "https://github.com/efunnuga-bamidele/wearables-hub/releases/download/v1.2.0/wearables-hub.apk",
-            Rules.updateUrl("v1.2.0", sha),
+            Rules.updateUrl("wearables-hub", "v1.2.0", sha),
         )
-        assertNull(Rules.updateUrl("../../evil", sha)); assertNull(Rules.updateUrl("v1.2.0", "abc"))
+        assertNull(Rules.updateUrl("wearables-hub", "../../evil", sha)); assertNull(Rules.updateUrl("wearables-hub", "v1.2.0", "abc"))
+        assertNull(Rules.updateUrl("other", "v1.2.0", sha))
     }
 
     @Test fun commandsThatChangeThePhoneAskFirst() {

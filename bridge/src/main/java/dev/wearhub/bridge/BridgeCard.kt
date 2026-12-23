@@ -42,10 +42,10 @@ fun BridgeCard(bridge: Bridge) {
 
     Card(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text("Claude bridge", style = MaterialTheme.typography.titleLarge)
+            Text("Session", style = MaterialTheme.typography.titleLarge)
             Text(
                 when (bridge.state) {
-                    BridgeState.OFF -> "Off. Nothing can reach this app until you start a session."
+                    BridgeState.OFF -> "Off. Nothing can reach this app until you start one."
                     BridgeState.STARTING -> "Starting…"
                     BridgeState.WAITING -> "Copy the session code and paste it to Claude. Keep it private: it works until this session ends."
                     BridgeState.CONNECTED -> "Connected. It closes by itself after 30 minutes."

@@ -2,7 +2,8 @@
 
 ```mermaid
 sequenceDiagram
-  participant P as Phone app
+  participant W as Wearables Hub
+  participant P as Claude Bridge app
   participant R as Relay (Supabase)
   participant C as Claude (chat)
   P->>R: bridge_start(session id, token)
@@ -11,6 +12,8 @@ sequenceDiagram
   C->>R: encrypted "hello"
   P->>R: bridge_poll every 2 seconds
   Note over P: "Claude wants to connect" - Approve or Refuse
+  P->>W: for example "ring.measure" (same-key apps only)
+  W-->>P: readings
   P->>R: encrypted reply
   C->>R: reads it, then sends the next command
   P->>R: bridge_end (the relay deletes everything)
@@ -29,7 +32,7 @@ sequenceDiagram
 | `ring.*`, `band.*` (connect, refresh, measure, capture) | No |
 | `files.list`, `files.read` in the one folder you chose | No |
 | `files.add` (new files only) | **Yes** |
-| `app.update` (this repository's releases only, checksum checked) | **Yes**, and then Android asks too |
+| `app.update` (`wearables-hub` or `claude-bridge` from this repository's releases, checksum checked) | **Yes**, and then Android asks too |
 
 ## Setting up the relay
 

@@ -8,14 +8,14 @@ import java.net.HttpURLConnection
 import java.net.URL
 import java.security.MessageDigest
 
-/** Downloads a release of this app and checks it. Android's own installer then asks the user. */
+/** Downloads a release of either app and checks it. Android's own installer then asks the user. */
 object AppUpdate {
     private const val MAX_BYTES = 60L * 1024 * 1024
 
-    fun download(context: Context, tag: String, sha256: String): Intent {
-        val url = requireNotNull(Rules.updateUrl(tag, sha256)) { "Bad version or checksum" }
+    fun download(context: Context, app: String, tag: String, sha256: String): Intent {
+        val url = requireNotNull(Rules.updateUrl(app, tag, sha256)) { "Bad app name, version or checksum" }
         val dir = File(context.cacheDir, "updates").apply { deleteRecursively(); mkdirs() }
-        val file = File(dir, "wearables-hub.apk")
+        val file = File(dir, "$app.apk")
         val digest = MessageDigest.getInstance("SHA-256")
         val c = URL(url).openConnection() as HttpURLConnection
         try {

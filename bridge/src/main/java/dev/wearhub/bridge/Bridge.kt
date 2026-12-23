@@ -11,8 +11,6 @@ import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.core.content.ContextCompat
-import dev.wearhub.BuildConfig
-import dev.wearhub.Hub
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -36,10 +34,10 @@ class Ask(val id: Int, val title: String, val detail: String) {
 }
 
 /**
- * Lets Claude reach this app, only while the user has a session open. State lives on the main
+ * Lets Claude reach Wearables Hub and one shared folder, only while the user has a session open. State lives on the main
  * thread; network and file work runs in the background.
  */
-class Bridge(private val app: Application, private val hub: Hub) {
+class Bridge(private val app: Application) {
     var state by mutableStateOf(BridgeState.OFF); private set
     var message by mutableStateOf<String?>(null); private set
     var code by mutableStateOf<String?>(null); private set
@@ -51,6 +49,7 @@ class Bridge(private val app: Application, private val hub: Hub) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val prefs = app.getSharedPreferences("bridge", Context.MODE_PRIVATE)
     private val folder = SharedFolder(app)
+    private val wearables = Wearables(app)
     private val clock = DateTimeFormatter.ofPattern("HH:mm:ss")
     private var job: Job? = null
     private var askCount = 0
@@ -124,7 +123,10 @@ class Bridge(private val app: Application, private val hub: Hub) {
             note("Session ended")
             app.stopService(Intent(app, BridgeService::class.java))
             // Runs on its own scope so it still happens when this session was cancelled
-            if (opened) scope.launch(Dispatchers.IO) { runCatching { client.end() } }
+            scope.launch(Dispatchers.IO) {
+                wearables.close()
+                if (opened) runCatching { client.end() }
+            }
         }
     }
 
@@ -217,28 +219,25 @@ class Bridge(private val app: Application, private val hub: Hub) {
 
     private fun title(c: Command) = when (c) {
         Command.FILES_ADD -> "Claude wants to add a file"
-        Command.APP_UPDATE -> "Claude wants to update this app"
+        Command.APP_UPDATE -> "Claude wants to update an app"
         else -> "Claude asks: ${c.wire}"
     }
 
     private fun detail(c: Command, args: JSONObject) = when (c) {
         Command.FILES_ADD -> "${folder.name ?: "Shared folder"}/${args.optString("path").take(200)}"
-        Command.APP_UPDATE -> "Download version ${args.optString("tag").take(20)} from this app's GitHub page?"
+        Command.APP_UPDATE -> "Download ${args.optString("app").take(20)} ${args.optString("tag").take(20)} from your wearables-hub GitHub page?"
         else -> args.toString().take(300)
     }
 
     private suspend fun perform(c: Command, args: JSONObject): JSONObject = when (c) {
         Command.HELLO, Command.STATUS -> status()
-        Command.LOG -> JSONObject().put("total", hub.log.size)
-            .put("text", hub.log.takeLast(args.optInt("last", 200).coerceIn(1, 2_000)).joinToString("\n").takeLast(200_000))
-        Command.RING_CONNECT -> { hub.connectRing(); settle() }
-        Command.RING_DISCONNECT -> { hub.disconnectRing(); status() }
-        Command.RING_REFRESH -> { hub.refreshRing(); settle() }
-        Command.RING_MEASURE -> { hub.startHeartRate(); status() }
-        Command.RING_STOP -> { hub.stopHeartRate(); status() }
-        Command.BAND_CONNECT -> { hub.connectBand(); settle() }
-        Command.BAND_DISCONNECT -> { hub.disconnectBand(); status() }
-        Command.BAND_CAPTURE -> { hub.startCapture(); settle() }
+        Command.LOG -> wear("log", args.optInt("last", 200).toString())
+        Command.RING_CONNECT, Command.RING_REFRESH, Command.BAND_CONNECT, Command.BAND_CAPTURE -> {
+            wear(c.wire)
+            delay(6_000) // gives Bluetooth time, so the reply shows what happened
+            wear("status")
+        }
+        Command.RING_DISCONNECT, Command.RING_MEASURE, Command.RING_STOP, Command.BAND_DISCONNECT -> wear(c.wire)
         Command.FILES_LIST -> withContext(Dispatchers.IO) { folder.list(args.optString("path")) }
         Command.FILES_READ -> withContext(Dispatchers.IO) { folder.read(args.optString("path"), args.optLong("offset")) }
         Command.FILES_ADD -> withContext(Dispatchers.IO) {
@@ -248,30 +247,32 @@ class Bridge(private val app: Application, private val hub: Hub) {
         }
         Command.APP_UPDATE -> {
             val intent = withContext(Dispatchers.IO) {
-                AppUpdate.download(app, args.getString("tag"), args.getString("sha256"))
+                AppUpdate.download(app, args.getString("app"), args.getString("tag"), args.getString("sha256"))
             }
             BridgeService.showInstall(app, intent)
             JSONObject().put("downloaded", true).put("next", "The user taps the notification to install")
         }
     }
 
-    /** Gives Bluetooth a few seconds, so the reply shows what happened. */
-    private suspend fun settle(): JSONObject { delay(6_000); return status() }
+    private suspend fun wear(method: String, arg: String? = null): JSONObject =
+        withContext(Dispatchers.IO) { wearables.call(method, arg) }
 
-    private fun status(): JSONObject {
+    private suspend fun status(): JSONObject {
         val battery = app.getSystemService(BatteryManager::class.java)
             ?.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY)
+        val wear = try {
+            wear("status")
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            JSONObject().put("problem", e.message ?: "unavailable")
+        }
         return JSONObject()
-            .put("app", BuildConfig.VERSION_NAME)
+            .put("bridge", BuildConfig.VERSION_NAME)
             .put("phone", "${Build.MANUFACTURER} ${Build.MODEL}")
             .put("android", Build.VERSION.RELEASE)
             .put("phone_battery", battery)
             .put("folder_chosen", folder.name != null)
-            .put("ring", JSONObject().put("status", hub.ringStatus.name).put("message", hub.ringMessage)
-                .put("battery", hub.ringBattery?.percent).put("steps", hub.steps?.steps)
-                .put("metres", hub.steps?.metres).put("bpm", hub.heartRate).put("measuring", hub.measuring))
-            .put("band", JSONObject().put("status", hub.bandStatus.name).put("message", hub.bandMessage)
-                .put("battery", hub.bandBattery).put("capturing", hub.capturing).put("messages", hub.bandPackets))
-            .put("log_lines", hub.log.size)
+            .put("wearables", wear)
     }
 }
