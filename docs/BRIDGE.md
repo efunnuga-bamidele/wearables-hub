@@ -45,3 +45,17 @@ sequenceDiagram
 `tools/bridge.py seal CODE N COMMAND [ARGS]` prints the SQL that queues a command. N starts at 1 and must rise.
 Replies: `select body from bridge.messages where session_id = '...' and not to_phone order by id`, then `tools/bridge.py open CODE`.
 Delete replies once they are read.
+
+## Screen access (since 1.6.0)
+
+Off by default. To use it, the owner switches on "Claude Bridge screen access" in the phone's Accessibility settings and chooses the allowed apps in Claude Bridge.
+
+| Command | Needs | Does |
+|---|---|---|
+| `screen.view` `{items, picture}` | View | The app in front, its visible items with their places, and a JPEG of the screen |
+| `screen.open` `{app}` | Control | Brings an allowed app to the front |
+| `screen.touch` `{x, y, to_x, to_y, ms}` | Control | A tap, long press or swipe, in real screen pixels |
+| `screen.type` `{text}` | Control | Sets the text of the box with the cursor; refused for password boxes |
+| `screen.key` `{key}` | Control | `back` or `home` |
+
+View and Control are each approved on the phone once per session. Every command but `screen.open` is refused unless an allowed app is in front. `ScreenRules.NEVER` lists apps that can't be allowed at all: Claude Bridge itself, Settings, the system interface, permission prompts, installers and the Play Store. Commands run one at a time, so nothing can be tapped while an approval is waiting. A picture shows the whole screen, including notifications that appear over an allowed app.

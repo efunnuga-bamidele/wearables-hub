@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="screen_service_description">Lets Claude see and use the screen, only during a session you start in Claude Bridge, only after you approve it for that session, and only in the apps you chose. It never works in Settings, permission prompts, app installs or Claude Bridge itself, and it never types into password boxes. Switch it off here at any time.</string>
+</resources>

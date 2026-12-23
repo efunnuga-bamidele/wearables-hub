@@ -75,4 +75,42 @@ class BridgeTest {
         assertEquals(setOf(Command.FILES_ADD, Command.APP_UPDATE), Command.entries.filter { it.asksFirst }.toSet())
         assertNull(Command.of("shell"))
     }
+
+    @Test fun screenAccessIsLimitedToAllowedApps() {
+        val allowed = setOf("dev.wearhub", "com.example.notes")
+        assertTrue(ScreenRules.mayUse("dev.wearhub", allowed))
+        assertFalse(ScreenRules.mayUse("com.example.bank", allowed))
+        assertFalse(ScreenRules.mayUse(null, allowed))
+        assertFalse(ScreenRules.mayUse("dev.wearhub", emptySet()))
+    }
+
+    @Test fun someAppsCanNeverBeAllowed() {
+        // Even if one of these somehow got onto the list, Claude still couldn't use it
+        for (app in listOf("dev.wearhub.bridge", "com.android.settings", "com.android.systemui",
+            "com.google.android.permissioncontroller", "com.google.android.packageinstaller", "com.miui.securitycenter")) {
+            assertFalse(app, ScreenRules.mayAllow(app))
+            assertFalse(app, ScreenRules.mayUse(app, setOf(app)))
+        }
+        assertFalse(ScreenRules.mayAllow(""))
+    }
+
+    @Test fun screenCommandsNeedTheirOwnApproval() {
+        assertEquals(Grant.VIEW, Command.of("screen.view")!!.grant)
+        for (wire in listOf("screen.open", "screen.touch", "screen.type", "screen.key")) assertEquals(wire, Grant.CONTROL, Command.of(wire)!!.grant)
+        assertEquals(Grant.NONE, Command.of("status")!!.grant)
+        assertNull(Command.of("screen.unlock"))
+    }
+
+    @Test fun touchesAndPicturesStayWithinLimits() {
+        assertTrue(ScreenRules.onScreen(0, 0, 1220, 2712))
+        assertFalse(ScreenRules.onScreen(1220, 10, 1220, 2712))
+        assertFalse(ScreenRules.onScreen(10, -1, 1220, 2712))
+        assertEquals(1_500, ScreenRules.touchMs(60_000, swipe = false))
+        assertEquals(100, ScreenRules.touchMs(1, swipe = true))
+        assertEquals(575 to 1280, ScreenRules.imageSize(1220, 2712))
+        assertEquals(720 to 1280, ScreenRules.imageSize(720, 1280))
+        assertEquals("hello\nthere", ScreenRules.text("hello\nthere"))
+        assertNull(ScreenRules.text("x".repeat(501)))
+        assertNull(ScreenRules.text("bell\u0007"))
+    }
 }

@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.6.0
+
+- **Claude Bridge can show Claude the screen and let it tap and type, if you switch that on.** It is off until you turn on "Claude Bridge screen access" in the phone's Accessibility settings and choose the apps Claude may use.
+- In each session Claude must ask once before it can look, and once more before it can tap, swipe, type, press back or home, or open an allowed app. Both end with the session.
+- It works only while an allowed app is in front. It never works in Settings, permission prompts, app installs, the Play Store or Claude Bridge itself, and it never types into a password box. Android blacks out protected screens such as banking apps.
+- Not tried on a real phone yet.
+- **Fix: "Not found in this phone's paired Bluetooth devices".** Wearables Hub now also finds the ring or band when another app is connected to it, or at the address it last connected at, so it no longer depends on the phone's paired list.
+
 ## 1.5.1
 
 - **Fix: the band's battery level was wrong.** The app showed 90% from the standard Bluetooth battery service while the band was really at 76%. It now shows the level the band reports to FitPro, which arrives when FitPro syncs, and shows no level until then.

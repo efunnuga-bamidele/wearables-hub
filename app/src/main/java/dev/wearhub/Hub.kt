@@ -6,6 +6,7 @@ import android.app.Application
 import android.bluetooth.BluetoothDevice
 import android.bluetooth.BluetoothGattCharacteristic
 import android.bluetooth.BluetoothManager
+import android.bluetooth.BluetoothProfile
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
@@ -63,6 +64,7 @@ class Hub(private val app: Application) {
 
     val log = mutableStateListOf<String>()
 
+    private val places = app.getSharedPreferences("devices", android.content.Context.MODE_PRIVATE)
     private var ring: BleLink? = null
     private var band: BleLink? = null
     private var measureJob: Job? = null
@@ -109,16 +111,27 @@ class Hub(private val app: Application) {
 
     fun logText(): String = log.joinToString("\n")
 
+    /**
+     * Finds a device three ways: in the phone's paired list, among the devices another app (such as FitPro)
+     * is connected to right now, and at the address it had the last time it connected here.
+     */
     @SuppressLint("MissingPermission")
-    private fun paired(matches: (String) -> Boolean): Result<BluetoothDevice> {
+    private fun paired(remember: String, matches: (String) -> Boolean): Result<BluetoothDevice> {
         if (Build.VERSION.SDK_INT >= 31 &&
             app.checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) != PackageManager.PERMISSION_GRANTED
         ) return Result.failure(Exception("Allow Bluetooth in the app first: tap Connect there once"))
-        val adapter = app.getSystemService(BluetoothManager::class.java)?.adapter
+        val manager = app.getSystemService(BluetoothManager::class.java)
+        val adapter = manager?.adapter
         if (adapter == null || !adapter.isEnabled) return Result.failure(Exception("Turn on Bluetooth first"))
         val device = adapter.bondedDevices.firstOrNull { matches(it.name ?: "") }
-            ?: return Result.failure(Exception("Not found in this phone's paired Bluetooth devices"))
+            ?: runCatching { manager.getConnectedDevices(BluetoothProfile.GATT) }.getOrNull()?.firstOrNull { matches(it.name ?: "") }
+            ?: places.getString(remember, null)?.let { runCatching { adapter.getRemoteDevice(it) }.getOrNull() }
+            ?: return Result.failure(Exception("Not found. Pair it in the phone's Bluetooth settings, or open its own app so it connects, then try again"))
         return Result.success(device)
+    }
+
+    private fun rememberPlace(key: String, link: BleLink?) {
+        link?.address?.let { places.edit().putString(key, it).apply() }
     }
 
     // Ring
@@ -126,7 +139,7 @@ class Hub(private val app: Application) {
     fun connectRing() {
         if (ringStatus != Status.OFF) return
         ringMessage = null
-        val device = paired { it.startsWith("R04_") }.getOrElse { ringMessage = it.message; return }
+        val device = paired("ring") { it.startsWith("R04_") }.getOrElse { ringMessage = it.message; return }
         ringStatus = Status.CONNECTING
         val link = BleLink(app, device, setOf(Ids.RING_SERVICE, Ids.RING_BIG_SERVICE), ringListener)
         ring = link
@@ -227,6 +240,7 @@ class Hub(private val app: Application) {
                 return
             }
             ringStatus = Status.ON
+            rememberPlace("ring", link)
             note("RING", "connected")
             link.subscribe(notify)
             link.service(Ids.RING_BIG_SERVICE)?.getCharacteristic(Ids.RING_BIG_NOTIFY)?.let(link::subscribe)
@@ -286,7 +300,7 @@ class Hub(private val app: Application) {
     fun connectBand() {
         if (bandStatus != Status.OFF) return
         bandMessage = null
-        val device = paired { it.equals("ACTIV FIT", ignoreCase = true) }
+        val device = paired("band") { it.equals("ACTIV FIT", ignoreCase = true) }
             .getOrElse { bandMessage = it.message; return }
         bandStatus = Status.CONNECTING
         val link = BleLink(
@@ -324,6 +338,7 @@ class Hub(private val app: Application) {
     private val bandListener = object : BleLink.Listener {
         override fun onReady(link: BleLink) {
             bandStatus = Status.ON
+            rememberPlace("band", link)
             bandParser = BandParser()
             note("BAND", "connected")
             val level = link.service(Ids.BATTERY_SERVICE)?.getCharacteristic(Ids.BATTERY_LEVEL)

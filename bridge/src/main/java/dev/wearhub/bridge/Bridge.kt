@@ -46,6 +46,9 @@ class Bridge(private val app: Application) {
     var folderName by mutableStateOf<String?>(null); private set
     val activity = mutableStateListOf<String>()
 
+    /** The apps Claude may see and use, by package name. Empty until the user picks some. */
+    var screenApps by mutableStateOf<Set<String>>(emptySet()); private set
+
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val prefs = app.getSharedPreferences("bridge", Context.MODE_PRIVATE)
     private val folder = SharedFolder(app)
@@ -53,9 +56,11 @@ class Bridge(private val app: Application) {
     private val clock = DateTimeFormatter.ofPattern("HH:mm:ss")
     private var job: Job? = null
     private var askCount = 0
+    private val granted = mutableSetOf<Grant>()
 
     init {
         relayReady = savedRelay() != null
+        screenApps = prefs.getStringSet("screen_apps", emptySet()).orEmpty().filter(ScreenRules::mayAllow).toSet()
         folderName = folder.name
     }
 
@@ -74,6 +79,12 @@ class Bridge(private val app: Application) {
     fun chooseFolder(uri: android.net.Uri) {
         runCatching { folder.choose(uri) }.onFailure { message = "Couldn't use that folder" }
         folderName = folder.name
+    }
+
+    fun allowScreenApp(app: String, allow: Boolean) {
+        if (allow && !ScreenRules.mayAllow(app)) return
+        screenApps = if (allow) screenApps + app else screenApps - app
+        prefs.edit().putStringSet("screen_apps", screenApps).apply()
     }
 
     private fun note(text: String) {
@@ -104,6 +115,7 @@ class Bridge(private val app: Application) {
         val keys = SessionKeys.create()
         val client = RelayClient(relay, keys)
         var opened = false
+        granted.clear()
         try {
             withContext(Dispatchers.IO) { client.start() }
             opened = true
@@ -119,6 +131,7 @@ class Bridge(private val app: Application) {
         } finally {
             code = null
             ask = null
+            granted.clear()
             state = BridgeState.OFF
             note("Session ended")
             app.stopService(Intent(app, BridgeService::class.java))
@@ -206,6 +219,17 @@ class Bridge(private val app: Application) {
                 note("You refused: $wire")
                 return problem("Refused on the phone")
             }
+            if (command.grant != Grant.NONE && command.grant !in granted) {
+                check(ScreenService.instance != null) { "Screen access is switched off on the phone" }
+                check(screenApps.isNotEmpty()) { "No apps are allowed for screen access yet" }
+                val what = if (command.grant == Grant.VIEW) "see your screen" else "tap and type on your screen"
+                if (!askUser("Claude wants to $what", "Only in the ${screenApps.size} apps you allowed, until this session ends.")) {
+                    note("You refused: $what")
+                    return problem("Refused on the phone")
+                }
+                granted += command.grant
+                note("You approved: $what")
+            }
             note("Claude: $wire ${args.optString("path").take(80)}".trim())
             JSONObject().put("ok", true).put("data", perform(command, args))
         } catch (e: CancellationException) {
@@ -252,6 +276,52 @@ class Bridge(private val app: Application) {
             BridgeService.showInstall(app, intent)
             JSONObject().put("downloaded", true).put("next", "The user taps the notification to install")
         }
+
+        Command.SCREEN_VIEW -> {
+            val screen = screen()
+            val reply = screen.size().put("app", screen.inFront())
+            if (args.optBoolean("items", true)) reply.put("items", screen.items())
+            if (args.optBoolean("picture", true)) screen.picture().let { p -> p.keys().forEach { reply.put(it, p.get(it)) } }
+            reply
+        }
+        Command.SCREEN_OPEN -> {
+            val target = args.getString("app")
+            check(ScreenRules.mayUse(target, screenApps)) { "That app isn't one you allowed" }
+            val screen = checkNotNull(ScreenService.instance) { "Screen access is switched off on the phone" }
+            screen.open(target)
+            after(screen)
+        }
+        Command.SCREEN_TOUCH -> {
+            val screen = screen()
+            val x = args.getInt("x")
+            val y = args.getInt("y")
+            screen.touch(x, y, args.optInt("to_x", x), args.optInt("to_y", y), args.optInt("ms", if (args.has("to_x") || args.has("to_y")) 300 else 60))
+            after(screen)
+        }
+        Command.SCREEN_TYPE -> {
+            val screen = screen()
+            screen.type(checkNotNull(ScreenRules.text(args.getString("text"))) { "That text is too long or has characters that can't be typed" })
+            after(screen)
+        }
+        Command.SCREEN_KEY -> {
+            val screen = screen()
+            screen.key(args.getString("key"))
+            after(screen)
+        }
+    }
+
+    /** The screen service, only while an allowed app is in front. */
+    private fun screen(): ScreenService {
+        val screen = checkNotNull(ScreenService.instance) { "Screen access is switched off on the phone" }
+        check(ScreenRules.mayUse(screen.inFront(), screenApps)) { "The app in front isn't one you allowed. Use screen.open with an allowed app" }
+        return screen
+    }
+
+    /** Lets the screen settle, then says which app is in front and whether Claude may still use it. */
+    private suspend fun after(screen: ScreenService): JSONObject {
+        delay(700)
+        val inFront = screen.inFront()
+        return JSONObject().put("app", inFront).put("allowed", ScreenRules.mayUse(inFront, screenApps))
     }
 
     private suspend fun wear(method: String, arg: String? = null): JSONObject =
@@ -273,6 +343,7 @@ class Bridge(private val app: Application) {
             .put("android", Build.VERSION.RELEASE)
             .put("phone_battery", battery)
             .put("folder_chosen", folder.name != null)
+            .put("screen", JSONObject().put("switched_on", ScreenService.instance != null).put("apps", org.json.JSONArray(screenApps.sorted())))
             .put("wearables", wear)
     }
 }

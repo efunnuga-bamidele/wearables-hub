@@ -51,6 +51,8 @@ class BleLink(
     private val allowedServices: Set<UUID>,
     private val listener: Listener,
 ) {
+    val address: String get() = device.address
+
     interface Listener {
         fun onReady(link: BleLink)
         fun onData(characteristic: UUID, value: ByteArray, notified: Boolean)

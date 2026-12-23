@@ -1,7 +1,7 @@
 package dev.wearhub.bridge
 
 /** Everything Claude can ask for. A command that isn't listed here is refused. */
-enum class Command(val wire: String, val asksFirst: Boolean) {
+enum class Command(val wire: String, val asksFirst: Boolean, val grant: Grant = Grant.NONE) {
     HELLO("hello", false),
     STATUS("status", false),
     LOG("log", false),
@@ -16,7 +16,14 @@ enum class Command(val wire: String, val asksFirst: Boolean) {
     FILES_LIST("files.list", false),
     FILES_READ("files.read", false),
     FILES_ADD("files.add", true),
-    APP_UPDATE("app.update", true);
+    APP_UPDATE("app.update", true),
+
+    // The screen: each kind is approved once per session, and works only in the apps the user allowed
+    SCREEN_VIEW("screen.view", false, Grant.VIEW),
+    SCREEN_OPEN("screen.open", false, Grant.CONTROL),
+    SCREEN_TOUCH("screen.touch", false, Grant.CONTROL),
+    SCREEN_TYPE("screen.type", false, Grant.CONTROL),
+    SCREEN_KEY("screen.key", false, Grant.CONTROL);
 
     companion object {
         fun of(wire: String): Command? = entries.firstOrNull { it.wire == wire }

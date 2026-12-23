@@ -44,9 +44,10 @@ class MainActivity : ComponentActivity() {
                     ) {
                         Text("Claude Bridge", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.SemiBold)
                         BridgeCard(bridge)
+                        ScreenCard(bridge)
                         Text(
                             "In a session, Claude can use Wearables Hub, and read and add files in the one folder you share. " +
-                                "It can't see your screen or your other apps.",
+                                "It can see or use your screen only if you switch screen access on below, and then only in the apps you allow.",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
