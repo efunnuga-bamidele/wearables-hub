@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.4.0
+
+- Saved history, kept privately on the phone
+- Day, week and month charts, with ring and band steps side by side
+- Export everything to a CSV file, or delete it
+
 ## 1.3.0
 
 - Band readings: heart rate, blood oxygen, steps, distance, sleep, stress, HRV and breathing

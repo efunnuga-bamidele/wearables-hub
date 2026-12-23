@@ -7,6 +7,7 @@ import android.bluetooth.BluetoothDevice
 import android.bluetooth.BluetoothGattCharacteristic
 import android.bluetooth.BluetoothManager
 import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Build
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
@@ -15,17 +16,22 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.time.LocalDate
+import java.time.LocalDateTime
 import java.time.LocalTime
 import java.time.format.DateTimeFormatter
 import java.util.UUID
 
 enum class Status { OFF, CONNECTING, ON }
 
-/** The ring and band connections and their latest readings. Use from the main thread. */
+/** The ring and band connections, their latest readings and the saved history. Use from the main thread. */
+@OptIn(ExperimentalCoroutinesApi::class)
 class Hub(private val app: Application) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
@@ -42,19 +48,46 @@ class Hub(private val app: Application) {
     var capturing by mutableStateOf(false); private set
     var bandPackets by mutableStateOf(0); private set
 
-    /** Band readings since the app was opened. Kept in memory only. */
+    /** Band readings since the app was opened. [history] keeps the saved ones. */
     val bandReadings = mutableStateMapOf<Measure, List<Sample>>()
     var bandActivity by mutableStateOf<BandReading.Activity?>(null); private set
     var bandSleep by mutableStateOf<BandReading.Sleep?>(null); private set
+
+    val history = HistoryStore(app)
+    var historyCount by mutableStateOf(0); private set
+    var historyMessage by mutableStateOf<String?>(null); private set
+
+    /** Goes up whenever the saved history changes, so the charts know to reload. */
+    var historyVersion by mutableStateOf(0); private set
 
     val log = mutableStateListOf<String>()
 
     private var ring: BleLink? = null
     private var band: BleLink? = null
     private var measureJob: Job? = null
+    private val oneAtATime = Dispatchers.IO.limitedParallelism(1)
     private val stepsParser = StepsParser()
     private var bandParser = BandParser()
     private val clock = DateTimeFormatter.ofPattern("HH:mm:ss.SSS")
+
+    init { save { } }
+
+    /** Runs database work in the background, one job at a time, then refreshes the charts. */
+    private fun save(done: String? = null, work: (HistoryStore) -> Unit) {
+        scope.launch {
+            val result = withContext(oneAtATime) { runCatching { work(history); history.count() } }
+            result.onSuccess { historyCount = it; if (done != null) historyMessage = done }
+                .onFailure { historyMessage = "Couldn't update the history: ${it.message}" }
+            historyVersion++
+        }
+    }
+
+    fun exportHistory(uri: Uri) = save("Exported") { h ->
+        checkNotNull(app.contentResolver.openOutputStream(uri, "wt")) { "the file couldn't be opened" }
+            .bufferedWriter().use { w -> h.exportCsv { w.write(it) } }
+    }
+
+    fun deleteHistory() = save("History deleted") { it.deleteAll() }
 
     private fun note(source: String, text: String) {
         if (log.size >= MAX_LOG) log.removeAt(0)
@@ -130,6 +163,10 @@ class Hub(private val app: Application) {
         if (!measuring) return
         measuring = false
         ring?.sendToRing(RingProtocol.stopHeartRate)
+        heartRate?.let { bpm ->
+            val reading = Sample(Measure.HEART, LocalDateTime.now(), bpm, false)
+            save { it.addSamples(Source.RING, listOf(reading)) }
+        }
         measureJob?.cancel()
     }
 
@@ -149,7 +186,11 @@ class Hub(private val app: Application) {
 
         override fun onData(characteristic: UUID, value: ByteArray, notified: Boolean) {
             note("RING", value.hex())
-            stepsParser.add(value)?.let { steps = it }
+            stepsParser.add(value)?.let { t ->
+                steps = t
+                val day = LocalDate.now()
+                save { it.addSteps(Source.RING, day, t.steps, t.metres) }
+            }
             when (val m = RingProtocol.parse(value)) {
                 is RingProtocol.Battery -> ringBattery = m
                 is RingProtocol.HeartRate -> if (measuring && m.bpm > 0) heartRate = m.bpm
@@ -237,10 +278,20 @@ class Hub(private val app: Application) {
             if (notified) {
                 bandPackets++
                 when (val r = bandParser.add(value)) {
-                    is BandReading.Samples -> r.items.groupBy { it.measure }
-                        .forEach { (m, new) -> bandReadings[m] = merge(bandReadings[m].orEmpty(), new) }
-                    is BandReading.Activity -> bandActivity = r
-                    is BandReading.Sleep -> if (r.end >= (bandSleep?.end ?: r.end)) bandSleep = r
+                    is BandReading.Samples -> {
+                        r.items.groupBy { it.measure }
+                            .forEach { (m, new) -> bandReadings[m] = merge(bandReadings[m].orEmpty(), new) }
+                        if (r.items.any { !it.live }) save { it.addSamples(Source.BAND, r.items) }
+                    }
+                    is BandReading.Activity -> {
+                        bandActivity = r
+                        val day = LocalDate.now()
+                        save { it.addSteps(Source.BAND, day, r.steps, Math.round(r.km * 1000)) }
+                    }
+                    is BandReading.Sleep -> {
+                        if (r.end >= (bandSleep?.end ?: r.end)) bandSleep = r
+                        save { it.addSleep(r) }
+                    }
                     null -> Unit
                 }
             }

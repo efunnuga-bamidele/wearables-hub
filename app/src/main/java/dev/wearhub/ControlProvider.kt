@@ -59,6 +59,7 @@ class ControlProvider : ContentProvider() {
                     s.lastOrNull()?.let { put(m.name, JSONObject().put("value", it.value).put("time", it.time.toString()).put("count", s.size)) }
                 }
             }))
+        .put("saved_readings", hub.historyCount)
         .put("log_lines", hub.log.size)
 
     override fun query(uri: Uri, p: Array<String>?, s: String?, a: Array<String>?, o: String?) = null

@@ -43,6 +43,12 @@ jobs:
         with:
           name: wearables-hub-apk
           path: dist/
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: screens
+          path: app/build/screens/
+          if-no-files-found: ignore
       # A new wearhub.versionName on main publishes a release that a phone can download without signing in
       - name: Publish release
         if: github.ref == 'refs/heads/main'

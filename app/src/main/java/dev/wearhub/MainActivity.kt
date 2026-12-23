@@ -165,7 +165,7 @@ private fun HubScreen(vm: Hub) {
                 )
             }
         }
-        if (vm.bandReadings.isNotEmpty()) item { DayChart(vm.bandReadings) }
+        item { HistoryCard(vm) }
         item {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("Log (${vm.log.size})", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
@@ -185,7 +185,7 @@ private fun HubScreen(vm: Hub) {
         }
         item {
             Text(
-                "Not a medical device. Readings stay on this phone unless you share the log or start a session in Claude Bridge.",
+                "Not a medical device. Readings stay on this phone unless you export them, share the log or start a session in Claude Bridge.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )

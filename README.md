@@ -10,13 +10,14 @@ Two private Android apps:
 ## What it does
 
 - **Ring:** battery, today's steps and distance, live heart rate
-- **Band:** battery, heart rate, blood oxygen, steps, sleep, stress, HRV and breathing, with day charts. It only listens, so FitPro has to sync for new readings to arrive
+- **Band:** battery, heart rate, blood oxygen, steps, sleep, stress, HRV and breathing, with history. It only listens, so FitPro has to sync for new readings to arrive
+- **History:** day, week and month charts, CSV export, and a delete button
 - **Claude bridge:** off until you start a session, and closed again within 30 minutes
 
 ## Privacy and safety
 
 - It can send the ring only four fixed requests, and it sends the band nothing. It never opens either device's firmware update service.
-- Wearables Hub has no internet permission. Readings leave the phone only if you share the log or have a session open in Claude Bridge.
+- Wearables Hub has no internet permission. History is stored in the app's private storage, is never backed up, and is deleted if you uninstall the app. Readings leave the phone only if you export them, share the log or have a session open in Claude Bridge.
 - The two apps talk through one door that Android opens only to apps signed with the same key.
 - Bridge messages are encrypted on the phone. The relay stores only scrambled text and deletes it when the session ends.
 - Adding a file or updating the app needs your approval on the phone each time. Files are never changed, overwritten or deleted.
