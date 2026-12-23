@@ -10,7 +10,7 @@ Two private Android apps:
 ## What it does
 
 - **Ring:** battery, today's steps and distance, live heart rate
-- **Band:** battery, and a listen-only capture of its messages
+- **Band:** battery, heart rate, blood oxygen, steps, sleep, stress, HRV and breathing, with day charts. It only listens, so FitPro has to sync for new readings to arrive
 - **Claude bridge:** off until you start a session, and closed again within 30 minutes
 
 ## Privacy and safety

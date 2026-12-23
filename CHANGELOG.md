@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.3.0
+
+- Band readings: heart rate, blood oxygen, steps, distance, sleep, stress, HRV and breathing
+- Day charts for the band, for the days FitPro has just synced
+- The band starts listening as soon as it connects, so there's no Start capture button
+
 ## 1.2.1
 
 - Every build now uses the same signing key, so updates install over each other from this version on

@@ -12,6 +12,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
@@ -44,6 +45,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import java.time.format.DateTimeFormatter
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -138,20 +140,32 @@ private fun HubScreen(vm: Hub) {
                 "Band", "ACTIV FIT", vm.bandStatus, vm.bandMessage,
                 onConnect = { withBluetooth(vm::connectBand) }, onDisconnect = vm::disconnectBand,
             ) {
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(40.dp)) {
-                    Metric("Battery", vm.bandBattery?.let { "$it%" }, "")
-                    Metric("Captured", vm.bandPackets.toString(), "messages")
-                }
-                Button(onClick = vm::startCapture, enabled = vm.bandStatus == Status.ON && !vm.capturing) {
-                    Text(if (vm.capturing) "Listening…" else "Start capture")
+                fun latest(m: Measure) = vm.bandReadings[m]?.lastOrNull()
+                val rows = listOf(
+                    listOf(
+                        Triple("Battery", vm.bandBattery?.let { "$it%" }, ""),
+                        Triple("Steps today", vm.bandActivity?.steps?.toString(), vm.bandActivity?.let { "%.2f km".format(it.km) } ?: ""),
+                        Triple("Sleep", vm.bandSleep?.let { "${it.asleep.toHours()}h ${it.asleep.toMinutes() % 60}m" },
+                            vm.bandSleep?.let { "${it.start.format(TIME)} to ${it.end.format(TIME)}" } ?: ""),
+                    ),
+                    listOf(Measure.HEART, Measure.OXYGEN, Measure.STRESS).map { it.metric(latest(it)) },
+                    listOf(Measure.HRV, Measure.BREATHING).map { it.metric(latest(it)) } +
+                        Triple("Messages", vm.bandPackets.toString(), "received"),
+                )
+                rows.forEach { row ->
+                    Row(Modifier.fillMaxWidth()) {
+                        row.forEach { (label, value, unit) -> Box(Modifier.weight(1f)) { Metric(label, value, unit) } }
+                    }
                 }
                 Text(
-                    "Capture only listens. While it runs, open FitPro and sync, then come back here.",
+                    if (vm.bandReadings.isEmpty()) "To load your readings, connect here, then open FitPro and let it sync. This app only listens."
+                    else "* Not confirmed yet: please compare with FitPro.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
         }
+        if (vm.bandReadings.isNotEmpty()) item { DayChart(vm.bandReadings) }
         item {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("Log (${vm.log.size})", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
@@ -178,6 +192,14 @@ private fun HubScreen(vm: Hub) {
         }
     }
 }
+
+private val TIME = DateTimeFormatter.ofPattern("HH:mm")
+
+private fun Measure.metric(s: Sample?) = Triple(
+    if (checked) label else "$label*",
+    s?.value?.toString(),
+    listOfNotNull(unit.ifEmpty { null }, s?.time?.format(TIME)).joinToString(" at "),
+)
 
 @Composable
 private fun DeviceCard(

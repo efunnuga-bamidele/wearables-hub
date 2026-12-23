@@ -10,6 +10,7 @@ import android.content.pm.PackageManager
 import android.os.Build
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import kotlinx.coroutines.CoroutineScope
@@ -41,12 +42,18 @@ class Hub(private val app: Application) {
     var capturing by mutableStateOf(false); private set
     var bandPackets by mutableStateOf(0); private set
 
+    /** Band readings since the app was opened. Kept in memory only. */
+    val bandReadings = mutableStateMapOf<Measure, List<Sample>>()
+    var bandActivity by mutableStateOf<BandReading.Activity?>(null); private set
+    var bandSleep by mutableStateOf<BandReading.Sleep?>(null); private set
+
     val log = mutableStateListOf<String>()
 
     private var ring: BleLink? = null
     private var band: BleLink? = null
     private var measureJob: Job? = null
     private val stepsParser = StepsParser()
+    private var bandParser = BandParser()
     private val clock = DateTimeFormatter.ofPattern("HH:mm:ss.SSS")
 
     private fun note(source: String, text: String) {
@@ -210,6 +217,7 @@ class Hub(private val app: Application) {
     private val bandListener = object : BleLink.Listener {
         override fun onReady(link: BleLink) {
             bandStatus = Status.ON
+            bandParser = BandParser()
             note("BAND", "connected")
             val level = link.service(Ids.BATTERY_SERVICE)?.getCharacteristic(Ids.BATTERY_LEVEL)
             if (level == null) {
@@ -218,6 +226,7 @@ class Hub(private val app: Application) {
                 link.subscribe(level)
                 link.read(level)
             }
+            startCapture()
         }
 
         override fun onData(characteristic: UUID, value: ByteArray, notified: Boolean) {
@@ -225,7 +234,16 @@ class Hub(private val app: Application) {
                 bandBattery = value.firstOrNull()?.u
                 return
             }
-            if (notified) bandPackets++
+            if (notified) {
+                bandPackets++
+                when (val r = bandParser.add(value)) {
+                    is BandReading.Samples -> r.items.groupBy { it.measure }
+                        .forEach { (m, new) -> bandReadings[m] = merge(bandReadings[m].orEmpty(), new) }
+                    is BandReading.Activity -> bandActivity = r
+                    is BandReading.Sleep -> if (r.end >= (bandSleep?.end ?: r.end)) bandSleep = r
+                    null -> Unit
+                }
+            }
             note("BAND", "${characteristic.toString().take(8)} ${if (notified) "notify" else "read"} ${value.hex()}")
         }
 

@@ -51,7 +51,14 @@ class ControlProvider : ContentProvider() {
             .put("battery", hub.ringBattery?.percent).put("steps", hub.steps?.steps)
             .put("metres", hub.steps?.metres).put("bpm", hub.heartRate).put("measuring", hub.measuring))
         .put("band", JSONObject().put("status", hub.bandStatus.name).put("message", hub.bandMessage)
-            .put("battery", hub.bandBattery).put("capturing", hub.capturing).put("messages", hub.bandPackets))
+            .put("battery", hub.bandBattery).put("capturing", hub.capturing).put("messages", hub.bandPackets)
+            .put("steps", hub.bandActivity?.steps).put("km", hub.bandActivity?.km?.toDouble())
+            .put("asleep_minutes", hub.bandSleep?.asleep?.toMinutes())
+            .put("latest", JSONObject().apply {
+                hub.bandReadings.forEach { (m, s) ->
+                    s.lastOrNull()?.let { put(m.name, JSONObject().put("value", it.value).put("time", it.time.toString()).put("count", s.size)) }
+                }
+            }))
         .put("log_lines", hub.log.size)
 
     override fun query(uri: Uri, p: Array<String>?, s: String?, a: Array<String>?, o: String?) = null
