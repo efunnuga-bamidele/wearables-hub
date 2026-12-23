@@ -37,7 +37,7 @@ class RingProtocolTest {
             packet(0x16, 2, 1, 5), packet(0x2C, 2, 1), packet(0x36, 2, 1), packet(0x38, 2, 1), // change settings
             packet(0x16, 1), packet(0x21, 1), // even reading the settings isn't needed
             packet(0x43, 7, 0x0F, 0, 0x5F, 1), // further back than a week
-            packet(0x39, 7), packet(0x15, 1, 2, 3, 4, 9), packet(0x69, 3, 1), packet(0x50, 0x55, 0xAA),
+            packet(0x39, 7), packet(0x15, 1, 2, 3, 4, 9), packet(0x69, 2, 1), packet(0x50, 0x55, 0xAA),
             RingProtocol.batteryRequest.copyOf(15), RingProtocol.batteryRequest.also { it[15] = 0 },
             byteArrayOf(0xBC.toByte(), 0x2B, 1, 0, -1, 0, -1), byteArrayOf(0xBC.toByte(), 0x27, 2, 0, -1, 0, -1),
             byteArrayOf(0xBC.toByte(), 0x27), ByteArray(7), ByteArray(0),
@@ -67,6 +67,17 @@ class RingProtocolTest {
     @Test fun readsHeartRateAndErrors() {
         assertEquals(RingProtocol.HeartRate(70), RingProtocol.parse(packet(0x69, 1, 0, 70)))
         assertEquals(RingProtocol.MeasureError(2), RingProtocol.parse(packet(0x69, 1, 2)))
+    }
+
+    @Test fun measuresBloodOxygenOnRequest() {
+        assertEquals("69 03 01 00 00 00 00 00 00 00 00 00 00 00 00 6D", RingProtocol.startOxygen.hex())
+        assertEquals("6A 03 00 00 00 00 00 00 00 00 00 00 00 00 00 6D", RingProtocol.stopOxygen.hex())
+        assertTrue(RingProtocol.isAllowed(RingProtocol.startOxygen))
+        assertTrue(RingProtocol.isAllowed(RingProtocol.stopOxygen))
+        assertEquals(RingProtocol.Oxygen(97), RingProtocol.parse(packet(0x69, 3, 0, 97)))
+        assertEquals(RingProtocol.MeasureError(1), RingProtocol.parse(packet(0x69, 3, 1)))
+        // Other kinds of measurement, such as blood pressure, stay refused
+        for (kind in listOf(2, 4, 5, 7, 8, 9, 10)) assertFalse("$kind", RingProtocol.isAllowed(packet(0x69, kind, 1)))
     }
 
     @Test fun readsRejectedCommand() =

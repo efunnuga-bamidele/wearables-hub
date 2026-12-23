@@ -9,6 +9,7 @@ Main service `6e40fff0`: 16-byte packets, command first, checksum last (sum of t
 | `03` | Battery | Works |
 | `43` day `0F 00 5F 01` | Steps, calories and distance per quarter hour, `day` days ago | Works, for today and earlier days |
 | `69 01 01`, `6A 01` | Start and stop a heart rate measurement | Works |
+| `69 03 01`, `6A 03` | Start and stop a blood oxygen measurement | To be tested |
 | `15` + local midnight (4 bytes) | Heart rate history, usually every 5 minutes | Works (23 Dec 2026) |
 | `37` | Today's stress, every 30 minutes | Works (23 Dec 2026) |
 | `39` + day (4 bytes) | HRV, every 30 minutes | Works (23 Dec 2026) |

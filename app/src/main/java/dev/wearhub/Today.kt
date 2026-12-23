@@ -122,7 +122,7 @@ fun TodayScreen(vm: Hub, onOpenDevices: () -> Unit) {
         return if (live != null && (saved == null || live.time >= saved.second.time)) Source.BAND to live else saved
     }
     val ringBpm = vm.heartRate
-    val beat = if (vm.measuring && ringBpm != null) {
+    val beat = if (vm.measuring && vm.measuringWhat == Measure.HEART && ringBpm != null) {
         Beat(ringBpm, Source.RING, now, true)
     } else {
         fresh(Measure.HEART)?.let { (source, s) ->
@@ -159,6 +159,7 @@ fun TodayScreen(vm: Hub, onOpenDevices: () -> Unit) {
                     Text("bpm", style = MaterialTheme.typography.labelMedium, color = Ink.Mist)
                     Small(
                         when {
+                            vm.measuring && vm.measuringWhat == Measure.OXYGEN -> "Measuring blood oxygen…"
                             vm.measuring && ringBpm == null -> "Measuring…"
                             beat == null -> "No heart rate yet"
                             beat.live -> "${beat.source.label}, now"
@@ -183,12 +184,20 @@ fun TodayScreen(vm: Hub, onOpenDevices: () -> Unit) {
                 }
             }
             if (vm.ringStatus == Status.ON) {
-                Button(
-                    { if (vm.measuring) vm.stopHeartRate() else vm.startHeartRate() },
-                    Modifier.align(Alignment.CenterHorizontally).heightIn(min = 48.dp),
-                ) {
-                    Glyph(R.drawable.ic_heart_pulse, Ink.OnSignal, Modifier.padding(end = 8.dp))
-                    Text(if (vm.measuring) "Stop measuring" else "Measure heart rate with the ring")
+                if (vm.measuring) {
+                    Button(vm::stopHeartRate, Modifier.align(Alignment.CenterHorizontally).heightIn(min = 48.dp)) { Text("Stop measuring") }
+                } else {
+                    Small("Measure now with the ring", Modifier.align(Alignment.CenterHorizontally))
+                    Row(Modifier.align(Alignment.CenterHorizontally), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Button({ vm.startMeasuring(Measure.HEART) }, Modifier.heightIn(min = 48.dp)) {
+                            Glyph(R.drawable.ic_heart_pulse, Ink.OnSignal, Modifier.padding(end = 8.dp))
+                            Text("Heart rate")
+                        }
+                        Button({ vm.startMeasuring(Measure.OXYGEN) }, Modifier.heightIn(min = 48.dp)) {
+                            Glyph(R.drawable.ic_droplets, Ink.OnSignal, Modifier.padding(end = 8.dp))
+                            Text("Blood oxygen")
+                        }
+                    }
                 }
             }
             vm.ringMessage?.takeIf { vm.ringStatus == Status.ON }?.let { Small(it, colour = Ink.Alert) }

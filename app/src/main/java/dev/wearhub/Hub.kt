@@ -42,6 +42,10 @@ class Hub(private val app: Application) {
     var steps by mutableStateOf<StepTotals?>(null); private set
     var heartRate by mutableStateOf<Int?>(null); private set
     var measuring by mutableStateOf(false); private set
+
+    /** What the ring was last asked to measure. */
+    var measuringWhat by mutableStateOf(Measure.HEART); private set
+    var ringOxygen by mutableStateOf<Int?>(null); private set
     var syncing by mutableStateOf(false); private set
 
     var bandStatus by mutableStateOf(Status.OFF); private set
@@ -214,16 +218,21 @@ class Hub(private val app: Application) {
         }
     }
 
-    fun startHeartRate() {
+    fun startHeartRate() = startMeasuring(Measure.HEART)
+
+    /** Asks the ring to measure now. Heart rate keeps updating until stopped; blood oxygen stops at its first reading. */
+    fun startMeasuring(what: Measure) {
         val link = ring ?: return
-        if (measuring) return
+        if (measuring || (what != Measure.HEART && what != Measure.OXYGEN)) return
         heartRate = null
+        ringOxygen = null
         ringMessage = null
         measuring = true
-        link.sendToRing(RingProtocol.startHeartRate)
+        measuringWhat = what
+        link.sendToRing(if (what == Measure.HEART) RingProtocol.startHeartRate else RingProtocol.startOxygen)
         measureJob = scope.launch {
             delay(MEASURE_LIMIT_MS)
-            if (heartRate == null) ringMessage = "No reading. Check the ring is snug and keep still."
+            if (heartRate == null && ringOxygen == null) ringMessage = "No reading. Check the ring is snug and keep still."
             stopHeartRate()
         }
     }
@@ -231,9 +240,10 @@ class Hub(private val app: Application) {
     fun stopHeartRate() {
         if (!measuring) return
         measuring = false
-        ring?.sendToRing(RingProtocol.stopHeartRate)
-        heartRate?.let { bpm ->
-            val reading = Sample(Measure.HEART, LocalDateTime.now(), bpm, false)
+        ring?.sendToRing(if (measuringWhat == Measure.HEART) RingProtocol.stopHeartRate else RingProtocol.stopOxygen)
+        val value = if (measuringWhat == Measure.HEART) heartRate else ringOxygen
+        value?.takeIf { it in measuringWhat.range }?.let { v ->
+            val reading = Sample(measuringWhat, LocalDateTime.now(), v, false)
             save { it.addSamples(Source.RING, listOf(reading)) }
         }
         measureJob?.cancel()
@@ -280,6 +290,10 @@ class Hub(private val app: Application) {
                     save { it.addSteps(Source.RING, LocalDate.now(), m.steps, m.metres) }
                 }
                 is RingProtocol.HeartRate -> if (measuring && m.bpm > 0) heartRate = m.bpm
+                is RingProtocol.Oxygen -> if (measuring && m.percent in Measure.OXYGEN.range) {
+                    ringOxygen = m.percent
+                    stopHeartRate()
+                }
                 is RingProtocol.MeasureError -> if (measuring) {
                     stopHeartRate()
                     ringMessage = "The ring couldn't measure (code ${m.code}). Is it on your finger?"

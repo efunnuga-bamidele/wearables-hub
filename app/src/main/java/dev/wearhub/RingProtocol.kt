@@ -18,6 +18,7 @@ object RingProtocol {
     private const val CMD_STOP_MEASURE = 0x6A
     private const val CMD_NEWS = 0x73
     private const val KIND_HEART_RATE = 1
+    private const val KIND_OXYGEN = 3
     const val BIG = 0xBC
     const val BIG_SLEEP = 0x27
     const val BIG_OXYGEN = 0x2A
@@ -26,6 +27,7 @@ object RingProtocol {
     sealed interface Message
     data class Battery(val percent: Int, val charging: Boolean) : Message
     data class HeartRate(val bpm: Int) : Message
+    data class Oxygen(val percent: Int) : Message
     data class LiveSteps(val steps: Int, val metres: Int) : Message
     data class MeasureError(val code: Int) : Message
     data class Rejected(val command: Int) : Message
@@ -34,6 +36,8 @@ object RingProtocol {
     val stepsTodayRequest: ByteArray get() = stepsRequest(0)
     val startHeartRate: ByteArray get() = packet(CMD_MEASURE, KIND_HEART_RATE, 1)
     val stopHeartRate: ByteArray get() = packet(CMD_STOP_MEASURE, KIND_HEART_RATE, 0, 0)
+    val startOxygen: ByteArray get() = packet(CMD_MEASURE, KIND_OXYGEN, 1)
+    val stopOxygen: ByteArray get() = packet(CMD_STOP_MEASURE, KIND_OXYGEN, 0, 0)
     val stressRequest: ByteArray get() = packet(CMD_STRESS_HISTORY)
     val oxygenRequest: ByteArray get() = bigRequest(BIG_OXYGEN)
     val sleepRequest: ByteArray get() = bigRequest(BIG_SLEEP)
@@ -54,7 +58,7 @@ object RingProtocol {
      * stop a heart rate measurement. Settings, resets and firmware updates can never pass.
      */
     fun isAllowed(bytes: ByteArray): Boolean {
-        val fixed = listOf(batteryRequest, startHeartRate, stopHeartRate, stressRequest, oxygenRequest, sleepRequest) +
+        val fixed = listOf(batteryRequest, startHeartRate, stopHeartRate, startOxygen, stopOxygen, stressRequest, oxygenRequest, sleepRequest) +
             (0..MAX_DAYS_AGO).flatMap { listOf(stepsRequest(it), hrvRequest(it)) }
         if (fixed.any { it.contentEquals(bytes) }) return true
         // Heart history: the same shape whichever day it asks for
@@ -86,6 +90,8 @@ object RingProtocol {
             command == CMD_NEWS && p[1].u == 0x12 -> LiveSteps(be24(p, 2), be24(p, 8))
             command == CMD_MEASURE && p[1].u == KIND_HEART_RATE ->
                 if (p[2].u != 0) MeasureError(p[2].u) else HeartRate(p[3].u)
+            command == CMD_MEASURE && p[1].u == KIND_OXYGEN ->
+                if (p[2].u != 0) MeasureError(p[2].u) else Oxygen(p[3].u)
             else -> null
         }
     }

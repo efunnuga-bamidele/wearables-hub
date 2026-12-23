@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.8.0
+
+- **Measure blood oxygen with the ring on request,** beside heart rate on the Today page. It stops at the first reading and saves it. Untested on the R04 until its first run; the request comes from published notes on sister rings.
+- The ring can now be sent two more requests, to start and stop that measurement. Everything else is still refused.
+
 ## 1.7.1
 
 - The small lines on the tiles and the heart rate on the dial are evened out (20 and 10 minute averages), so readings saved every minute no longer draw as a jagged block. The saved readings are unchanged.
