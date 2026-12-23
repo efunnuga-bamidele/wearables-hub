@@ -41,6 +41,18 @@ class BandProtocolTest {
         assertNull(BandParser().add(packet(0x31, 1, 0xC8, bytes(26, 1, 1))))
     }
 
+    @Test fun readsTheBatteryLevelTheBandReports() {
+        fun device(key: Int, vararg data: Int): ByteArray {
+            val payload = bytes(0x04, 0, key, 0, data.size) + bytes(*data)
+            val crc = BandParser.crc(payload, 0)
+            return bytes(0xBA, 0x31, 0, payload.size, crc shr 8, crc and 0xFF, 0, 1) + payload
+        }
+        assertEquals(BandReading.Battery(76), BandParser().add(device(0x41, 76, 0)))
+        assertNull(BandParser().add(device(0x41, 101, 0)))
+        assertNull(BandParser().add(device(0x41, 76)))
+        assertNull(BandParser().add(device(0x45, 76, 0)))
+    }
+
     @Test fun joinsPartsEvenWhenARecordIsCutInHalf() {
         val all = bytes(26, 1, 2, 3, 4, 5, 97, 26, 1, 2, 3, 14, 5, 98)
         val p = BandParser()

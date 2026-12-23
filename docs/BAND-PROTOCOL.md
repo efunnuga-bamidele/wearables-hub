@@ -41,3 +41,9 @@ Numbers are big-endian. Join the data of all parts with the same sequence number
 "Good" means the values and pattern fit, and still need comparing with the FitPro screens.
 
 The band keeps time in the phone's time zone as FitPro last set it, so readings taken before a journey keep their old local time.
+
+## Command `04`: the band itself
+
+| Key | Data | Confidence |
+|---|---|---|
+| `41` | battery %, then one byte that was 0 | High: 76 matched FitPro on 23 Dec 2026. The standard Bluetooth battery service said 90 at the same time, so the app ignores it |

@@ -20,6 +20,8 @@ data class Sample(val measure: Measure, val time: LocalDateTime, val value: Int,
 
 sealed interface BandReading {
     data class Samples(val items: List<Sample>) : BandReading
+    /** The level the band reports to its own app. */
+    data class Battery(val percent: Int) : BandReading
     data class Activity(val steps: Int, val calories: Float, val km: Float) : BandReading
 
     /** [asleep] leaves out the time spent awake between [start] and [end]. */
@@ -39,7 +41,11 @@ class BandParser {
         val command = p[8].u
         val key = p[10].u
         val data = p.copyOfRange(13, p.size)
-        if (be16(p, 11) != data.size || command != HEALTH) return null
+        if (be16(p, 11) != data.size) return null
+        if (command == DEVICE && key == 0x41 && p[1].u == LAST_PART) {
+            return if (data.size == 2 && data[0].u in 0..100) BandReading.Battery(data[0].u) else null
+        }
+        if (command != HEALTH) return null
 
         if (p[1].u == PUSH) return read(key, data, live = true)
         val id = (be16(p, 6) shl 8) or key
@@ -142,6 +148,7 @@ class BandParser {
 
     companion object {
         private const val HEALTH = 0x0A
+        private const val DEVICE = 0x04
         private const val PUSH = 0x21
         private const val LAST_PART = 0x31
         private const val MAX_ANSWER = 64 * 1024

@@ -68,7 +68,7 @@ fun DevicesScreen(vm: Hub, bluetoothDenied: Boolean, withBluetooth: (() -> Unit)
                     Fact("Battery", vm.bandBattery?.let { "$it%" })
                     Fact("Messages heard", grouped(vm.bandPackets))
                 }
-                Small("The app only listens to the band. To load the band's saved readings, connect here, then open FitPro and let it sync.")
+                Small("The app only listens to the band. To load the band's saved readings and its battery level, connect here, then open FitPro and let it sync.")
             }
         }
         item {

@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.5.1
+
+- **Fix: the band's battery level was wrong.** The app showed 90% from the standard Bluetooth battery service while the band was really at 76%. It now shows the level the band reports to FitPro, which arrives when FitPro syncs, and shows no level until then.
+
 ## 1.5.0
 
 - **New look.** Three pages you swipe between: Today, History and Devices. One typeface (Barlow) and one colour system throughout: blue always means the band and amber always means the ring.

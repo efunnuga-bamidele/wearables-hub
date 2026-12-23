@@ -240,7 +240,7 @@ class Hub(private val app: Application) {
                     when (r) {
                         is BandReading.Samples -> save { it.addSamples(Source.RING, r.items) }
                         is BandReading.Sleep -> save { it.addSleep(Source.RING, r) }
-                        is BandReading.Activity -> Unit
+                        is BandReading.Activity, is BandReading.Battery -> Unit
                     }
                 }
                 return
@@ -338,7 +338,8 @@ class Hub(private val app: Application) {
 
         override fun onData(characteristic: UUID, value: ByteArray, notified: Boolean) {
             if (characteristic == Ids.BATTERY_LEVEL) {
-                bandBattery = value.firstOrNull()?.u
+                // Not shown: on this band it stayed at 90% while the band itself reported 77% and then 76%
+                note("BAND", "standard battery service says ${value.firstOrNull()?.u}%")
                 return
             }
             if (notified) {
@@ -354,6 +355,7 @@ class Hub(private val app: Application) {
                         }
                         if (keep.isNotEmpty()) save { it.addSamples(Source.BAND, keep) }
                     }
+                    is BandReading.Battery -> bandBattery = r.percent
                     is BandReading.Activity -> {
                         bandActivity = r
                         val day = LocalDate.now()
