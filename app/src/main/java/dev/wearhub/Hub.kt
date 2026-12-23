@@ -1,0 +1,247 @@
+package dev.wearhub
+
+import android.Manifest
+import android.annotation.SuppressLint
+import android.app.Application
+import android.bluetooth.BluetoothDevice
+import android.bluetooth.BluetoothGattCharacteristic
+import android.bluetooth.BluetoothManager
+import android.content.pm.PackageManager
+import android.os.Build
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import java.time.LocalTime
+import java.time.format.DateTimeFormatter
+import java.util.UUID
+
+enum class Status { OFF, CONNECTING, ON }
+
+/** The ring and band connections and their latest readings. Use from the main thread. */
+class Hub(private val app: Application) {
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+
+    var ringStatus by mutableStateOf(Status.OFF); private set
+    var ringMessage by mutableStateOf<String?>(null); private set
+    var ringBattery by mutableStateOf<RingProtocol.Battery?>(null); private set
+    var steps by mutableStateOf<StepTotals?>(null); private set
+    var heartRate by mutableStateOf<Int?>(null); private set
+    var measuring by mutableStateOf(false); private set
+
+    var bandStatus by mutableStateOf(Status.OFF); private set
+    var bandMessage by mutableStateOf<String?>(null); private set
+    var bandBattery by mutableStateOf<Int?>(null); private set
+    var capturing by mutableStateOf(false); private set
+    var bandPackets by mutableStateOf(0); private set
+
+    val log = mutableStateListOf<String>()
+
+    private var ring: BleLink? = null
+    private var band: BleLink? = null
+    private var measureJob: Job? = null
+    private val stepsParser = StepsParser()
+    private val clock = DateTimeFormatter.ofPattern("HH:mm:ss.SSS")
+
+    private fun note(source: String, text: String) {
+        if (log.size >= MAX_LOG) log.removeAt(0)
+        log.add("${LocalTime.now().format(clock)} $source $text")
+    }
+
+    fun clearLog() {
+        log.clear()
+        bandPackets = 0
+    }
+
+    fun logText(): String = log.joinToString("\n")
+
+    @SuppressLint("MissingPermission")
+    private fun paired(matches: (String) -> Boolean): Result<BluetoothDevice> {
+        if (Build.VERSION.SDK_INT >= 31 &&
+            app.checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) != PackageManager.PERMISSION_GRANTED
+        ) return Result.failure(Exception("Allow Bluetooth in the app first: tap Connect there once"))
+        val adapter = app.getSystemService(BluetoothManager::class.java)?.adapter
+        if (adapter == null || !adapter.isEnabled) return Result.failure(Exception("Turn on Bluetooth first"))
+        val device = adapter.bondedDevices.firstOrNull { matches(it.name ?: "") }
+            ?: return Result.failure(Exception("Not found in this phone's paired Bluetooth devices"))
+        return Result.success(device)
+    }
+
+    // Ring
+
+    fun connectRing() {
+        if (ringStatus != Status.OFF) return
+        ringMessage = null
+        val device = paired { it.startsWith("R04_") }.getOrElse { ringMessage = it.message; return }
+        ringStatus = Status.CONNECTING
+        val link = BleLink(app, device, setOf(Ids.RING_SERVICE), ringListener)
+        ring = link
+        link.connect()
+    }
+
+    fun disconnectRing() {
+        val link = ring ?: return
+        val wasMeasuring = measuring
+        stopHeartRate()
+        ring = null
+        ringStatus = Status.OFF
+        if (wasMeasuring) {
+            // Give the stop request time to reach the ring
+            scope.launch { delay(500); link.close() }
+        } else {
+            link.close()
+        }
+    }
+
+    fun refreshRing() {
+        stepsParser.reset()
+        ring?.sendToRing(RingProtocol.batteryRequest)
+        ring?.sendToRing(RingProtocol.stepsTodayRequest)
+    }
+
+    fun startHeartRate() {
+        val link = ring ?: return
+        if (measuring) return
+        heartRate = null
+        ringMessage = null
+        measuring = true
+        link.sendToRing(RingProtocol.startHeartRate)
+        measureJob = scope.launch {
+            delay(MEASURE_LIMIT_MS)
+            if (heartRate == null) ringMessage = "No reading. Check the ring is snug and keep still."
+            stopHeartRate()
+        }
+    }
+
+    fun stopHeartRate() {
+        if (!measuring) return
+        measuring = false
+        ring?.sendToRing(RingProtocol.stopHeartRate)
+        measureJob?.cancel()
+    }
+
+    private val ringListener = object : BleLink.Listener {
+        override fun onReady(link: BleLink) {
+            val notify = link.service(Ids.RING_SERVICE)?.getCharacteristic(Ids.RING_NOTIFY)
+            if (notify == null) {
+                disconnectRing()
+                ringMessage = "This ring doesn't offer the expected data service"
+                return
+            }
+            ringStatus = Status.ON
+            note("RING", "connected")
+            link.subscribe(notify)
+            refreshRing()
+        }
+
+        override fun onData(characteristic: UUID, value: ByteArray, notified: Boolean) {
+            note("RING", value.hex())
+            stepsParser.add(value)?.let { steps = it }
+            when (val m = RingProtocol.parse(value)) {
+                is RingProtocol.Battery -> ringBattery = m
+                is RingProtocol.HeartRate -> if (measuring && m.bpm > 0) heartRate = m.bpm
+                is RingProtocol.MeasureError -> if (measuring) {
+                    stopHeartRate()
+                    ringMessage = "The ring couldn't measure (code ${m.code}). Is it on your finger?"
+                }
+                is RingProtocol.Rejected -> ringMessage = "The ring rejected request 0x%02X".format(m.command)
+                null -> Unit
+            }
+        }
+
+        override fun onClosed(reason: String) {
+            measureJob?.cancel()
+            measuring = false
+            ring = null
+            ringStatus = Status.OFF
+            ringMessage = reason
+            note("RING", reason)
+        }
+
+        override fun onNote(text: String) = note("RING", text)
+    }
+
+    // Band
+
+    fun connectBand() {
+        if (bandStatus != Status.OFF) return
+        bandMessage = null
+        val device = paired { it.equals("ACTIV FIT", ignoreCase = true) }
+            .getOrElse { bandMessage = it.message; return }
+        bandStatus = Status.CONNECTING
+        val link = BleLink(
+            app, device, setOf(Ids.BATTERY_SERVICE, Ids.BAND_SERVICE), bandListener,
+        )
+        band = link
+        link.connect()
+    }
+
+    fun disconnectBand() {
+        band?.close()
+        band = null
+        bandStatus = Status.OFF
+        capturing = false
+    }
+
+    /** Listens to the band's undocumented service. Reads and subscribes only; never sends data. */
+    fun startCapture() {
+        val link = band ?: return
+        if (capturing) return
+        val service = link.service(Ids.BAND_SERVICE)
+        if (service == null) {
+            bandMessage = "The band's data service wasn't found"
+            return
+        }
+        capturing = true
+        note("BAND", "service ${service.uuid}")
+        service.characteristics.forEach { note("BAND", "  ${it.uuid} [${it.describe()}]") }
+        service.characteristics.forEach { c ->
+            link.subscribe(c)
+            if (c.has(BluetoothGattCharacteristic.PROPERTY_READ)) link.read(c)
+        }
+    }
+
+    private val bandListener = object : BleLink.Listener {
+        override fun onReady(link: BleLink) {
+            bandStatus = Status.ON
+            note("BAND", "connected")
+            val level = link.service(Ids.BATTERY_SERVICE)?.getCharacteristic(Ids.BATTERY_LEVEL)
+            if (level == null) {
+                bandMessage = "The band didn't offer a battery reading"
+            } else {
+                link.subscribe(level)
+                link.read(level)
+            }
+        }
+
+        override fun onData(characteristic: UUID, value: ByteArray, notified: Boolean) {
+            if (characteristic == Ids.BATTERY_LEVEL) {
+                bandBattery = value.firstOrNull()?.u
+                return
+            }
+            if (notified) bandPackets++
+            note("BAND", "${characteristic.toString().take(8)} ${if (notified) "notify" else "read"} ${value.hex()}")
+        }
+
+        override fun onClosed(reason: String) {
+            band = null
+            bandStatus = Status.OFF
+            capturing = false
+            bandMessage = reason
+            note("BAND", reason)
+        }
+
+        override fun onNote(text: String) = note("BAND", text)
+    }
+
+    private companion object {
+        const val MAX_LOG = 5_000
+        const val MEASURE_LIMIT_MS = 60_000L
+    }
+}
